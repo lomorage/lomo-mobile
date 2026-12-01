@@ -1439,7 +1439,7 @@ class AssetDBService {
     if (!this.db) return [];
     try {
       const rows = await this.db.getAllAsync(
-        `SELECT id, isLocal, latitude, longitude, hash, mediaType FROM MediaAsset WHERE hasGeo = 1 AND latitude != 0 AND longitude != 0`
+        `SELECT id, isLocal, latitude, longitude, hash, mediaType, filename, createTime AS creationTime, isFavorite, localCachePath FROM MediaAsset WHERE hasGeo = 1 AND latitude != 0 AND longitude != 0`
       );
       return rows;
     } catch (error) {

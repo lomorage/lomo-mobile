@@ -7,10 +7,11 @@ import * as Location from 'expo-location';
 
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { ChevronLeft, X, PlayCircle } from 'lucide-react-native';
-import { useVideoPlayer, VideoView } from 'expo-video';
 import AssetDBService from '../services/AssetDBService';
 import AuthService from '../services/AuthService';
 import MediaService from '../services/MediaService';
+import GalleryStore from '../store/GalleryStore';
+import { toDetailAssets, dedupeGeoAssets, keepStillListed } from './photoMapHelpers';
 import { useServerEpoch } from '../hooks/useServerEpoch';
 import { useImageRetry, withRetryBuster } from '../hooks/useImageRetry';
 
@@ -18,42 +19,6 @@ const { width, height } = Dimensions.get('window');
 const ASPECT_RATIO = width / height;
 const LATITUDE_DELTA = 90;
 const LONGITUDE_DELTA = LATITUDE_DELTA * ASPECT_RATIO;
-
-function AssetVideoPlayer({ uri, style, shouldPlay, nativeControls = false }) {
-    const player = useVideoPlayer(uri, player => {
-        player.loop = !nativeControls;
-    });
-
-    useEffect(() => {
-        const sub = player.addListener('statusChange', ({ status }) => {
-            if (status === 'readyToPlay' && shouldPlay) {
-                try { player.play(); } catch(e) {}
-            }
-        });
-        
-        if (shouldPlay) {
-            try { player.play(); } catch(e) {}
-            setTimeout(() => {
-                if (shouldPlay) {
-                    try { player.play(); } catch(e) {}
-                }
-            }, 100);
-        } else {
-            player.pause();
-        }
-        
-        return () => sub.remove();
-    }, [shouldPlay, player]);
-
-    return (
-        <VideoView 
-            style={style} 
-            player={player}
-            allowsPictureInPicture 
-            nativeControls={nativeControls}
-        />
-    );
-}
 
 // Separate component so each marker manages its own tracksViewChanges lifecycle.
 // tracksViewChanges=true while image is loading, then false after onLoad fires,
@@ -164,19 +129,15 @@ export default function PhotoMapScreen() {
     longitudeDelta: LONGITUDE_DELTA,
   });
   const [loading, setLoading] = useState(true);
-  const [selectedAsset, setSelectedAsset] = useState(null);
-  const [selectedAssetIndex, setSelectedAssetIndex] = useState(null);
-  const [swipeContextAssets, setSwipeContextAssets] = useState([]);
-  const [hdLoaded, setHdLoaded] = useState(false);
+  // The region on screen now. loadAssets runs from effects created at the first render, where
+  // `region` is still the initial world view: clustering for that view dropped every photo
+  // outside it (Romania, from a view centred on 0,0) whenever the photos were reloaded.
+  const regionRef = useRef(region);
   const [selectedClusterAssets, setSelectedClusterAssets] = useState(null);
   const [locationPermission, setLocationPermission] = useState(false);
-
-  const onViewableItemsChanged = useRef(({ viewableItems }) => {
-    if (viewableItems.length > 0) {
-      setSelectedAssetIndex(viewableItems[0].index);
-    }
-  }).current;
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
+  // The cluster sheet a photo was opened from: a Modal would cover the photo screen, so it is
+  // closed while that screen is up and shown again on coming back to the map.
+  const reopenClusterRef = useRef(null);
 
   const dataLoaded = useRef(false);
 
@@ -189,16 +150,6 @@ export default function PhotoMapScreen() {
 
   const getThumbnailUrl = useCallback((hash) => {
     return MediaService.getPreviewUrl(hash, 'photo');
-  }, []);
-
-  const getFullImageUrl = useCallback((hash) => {
-    if (!hash) return null;
-    return `${AuthService.getServerUrl()}/asset/${hash}?token=${AuthService.getToken()}`;
-  }, []);
-
-  const getFullVideoUrl = useCallback((hash) => {
-    if (!hash) return null;
-    return `${AuthService.getServerUrl()}/asset/${hash}?ext=mp4&token=${AuthService.getToken()}`;
   }, []);
 
   const getLocalUri = useCallback((id, mediaType, isThumbnail = false) => {
@@ -221,6 +172,10 @@ export default function PhotoMapScreen() {
 
   const [coordsToFit, setCoordsToFit] = useState([]);
   const [mapReady, setMapReady] = useState(false);
+  // Bumped each time the native map is (re)created. Android rebuilds it while the photo screen
+  // is in front, and markers that already captured their image (tracksViewChanges off) are not
+  // drawn on the new map: a new key remounts them so they capture it again.
+  const [mapGeneration, setMapGeneration] = useState(0);
   const [mapMeasured, setMapMeasured] = useState(false);
   const hasFitted = useRef(false);
 
@@ -354,6 +309,15 @@ export default function PhotoMapScreen() {
     console.log(`[PhotoMapScreen] focus useEffect hook: isFocused=${isFocused}`);
     if (isFocused) {
       loadAssets();
+      const reopen = reopenClusterRef.current;
+      reopenClusterRef.current = null;
+      if (reopen) {
+        // Without the photos deleted on the photo screen: it removes them from the list it was
+        // given (GalleryStore 'map'). Not from the reloaded points -- right after a delete the
+        // database is briefly being rescanned and can list fewer photos than there are.
+        const left = keepStillListed(reopen, GalleryStore.getAssets('map'));
+        if (left.length > 0) setSelectedClusterAssets(left);
+      }
     }
   }, [isFocused]);
 
@@ -381,7 +345,7 @@ export default function PhotoMapScreen() {
   const loadAssets = async () => {
     try {
       await AssetDBService.init();
-      const assets = await AssetDBService.getAssetsWithGeo();
+      const assets = dedupeGeoAssets(await AssetDBService.getAssetsWithGeo());
       console.log(`[PhotoMapScreen] Loaded ${assets.length} assets with geo.`);
 
       // Prefetch thumbnails so they are in the native image cache before markers render.
@@ -422,6 +386,11 @@ export default function PhotoMapScreen() {
           hash: asset.hash,
           isLocal: asset.isLocal === 1,
           mediaType: asset.mediaType,
+          filename: asset.filename,
+          creationTime: asset.creationTime,
+          hasServerCopy: !!asset.hasServerCopy,
+          isFavorite: asset.isFavorite,
+          localCachePath: asset.localCachePath,
         },
         geometry: {
           type: 'Point',
@@ -432,7 +401,7 @@ export default function PhotoMapScreen() {
       supercluster.load(geojsonPoints);
       dataLoaded.current = true;
       setPoints(geojsonPoints);
-      updateClusters(region);
+      updateClusters(regionRef.current);
 
       // Fit map to show all photos
       console.log(`[PhotoMapScreen] loadAssets: validAssets count=${validAssets.length}`);
@@ -520,17 +489,26 @@ export default function PhotoMapScreen() {
   }, []);
 
   const onRegionChangeComplete = (newRegion, details) => {
+    regionRef.current = newRegion;
     setRegion(newRegion);
     updateClusters(newRegion);
   };
 
 
 
+  // In the regular photo screen: date, place, favorite, share, albums, swiping through the
+  // cluster's photos. The map used to show them in a bare viewer of its own, with none of that.
   const openPhoto = useCallback((asset, index = 0, contextAssets = null) => {
-    setHdLoaded(false);
-    setSelectedAssetIndex(index);
-    setSwipeContextAssets(contextAssets || [asset]);
-  }, []);
+    const list = toDetailAssets(contextAssets || [asset], GalleryStore.getAssets(), (m) => (
+      m.isLocal ? getLocalUri(m.id, m.mediaType) : MediaService.getPreviewUrl(m.hash, m.mediaType)
+    ));
+    GalleryStore.setAssets(list, 'map');
+    if (contextAssets) {
+      reopenClusterRef.current = contextAssets;
+      setSelectedClusterAssets(null);
+    }
+    navigation.navigate('AssetDetail', { initialIndex: index, source: 'map' });
+  }, [navigation]);
 
   const renderCluster = (cluster) => {
     const { cluster: isCluster, point_count } = cluster.properties;
@@ -539,7 +517,7 @@ export default function PhotoMapScreen() {
     if (isCluster) {
       return (
         <ClusterMarker
-          key={`cluster-${cluster.id}`}
+          key={`cluster-${cluster.id}-${mapGeneration}`}
           coordinate={{ latitude, longitude }}
           pointCount={point_count}
           onPress={(e) => {
@@ -553,8 +531,7 @@ export default function PhotoMapScreen() {
                 const clusterAssets = leaves.map(leaf => {
                   const { assetId, hash, isLocal, mediaType } = leaf.properties;
                   const thumbUrl = isLocal ? getLocalUri(assetId, mediaType, true) : (hash ? getThumbnailUrl(hash) : null);
-                  const fullUrl = isLocal ? getLocalUri(assetId, mediaType) : (hash ? (mediaType === 'video' ? getFullVideoUrl(hash) : getFullImageUrl(hash)) : null);
-                  return { id: assetId, hash, isLocal, mediaType, thumbUrl, fullUrl };
+                  return { ...leaf.properties, id: assetId, thumbUrl };
                 });
                 setSelectedClusterAssets(clusterAssets);
               } else {
@@ -575,8 +552,7 @@ export default function PhotoMapScreen() {
                 const clusterAssets = leaves.map(leaf => {
                   const { assetId, hash, isLocal, mediaType } = leaf.properties;
                   const thumbUrl = isLocal ? getLocalUri(assetId, mediaType, true) : (hash ? getThumbnailUrl(hash) : null);
-                  const fullUrl = isLocal ? getLocalUri(assetId, mediaType) : (hash ? (mediaType === 'video' ? getFullVideoUrl(hash) : getFullImageUrl(hash)) : null);
-                  return { id: assetId, hash, isLocal, mediaType, thumbUrl, fullUrl };
+                  return { ...leaf.properties, id: assetId, thumbUrl };
                 });
                 setSelectedClusterAssets(clusterAssets);
               } catch (leafErr) {
@@ -592,11 +568,10 @@ export default function PhotoMapScreen() {
     const { assetId, hash, isLocal, mediaType } = cluster.properties;
     const thumbUrl = isLocal ? getLocalUri(assetId, mediaType, true) : (hash ? getThumbnailUrl(hash) : null);
     const fallbackUrl = (isLocal && mediaType === 'video' && hash) ? getThumbnailUrl(hash) : null;
-    const fullUrl = isLocal ? getLocalUri(assetId, mediaType) : (hash ? (mediaType === 'video' ? getFullVideoUrl(hash) : getFullImageUrl(hash)) : null);
     
     return (
       <PhotoMarker
-        key={`asset-${assetId}`}
+        key={`asset-${assetId}-${mapGeneration}`}
         coordinate={{ latitude, longitude }}
         thumbUrl={thumbUrl}
         fallbackUrl={fallbackUrl}
@@ -604,7 +579,7 @@ export default function PhotoMapScreen() {
         serverEpoch={serverEpoch}
         onPress={(e) => {
           e.stopPropagation();
-          openPhoto({ thumbUrl, fullUrl, hash, isLocal });
+          openPhoto({ ...cluster.properties, id: assetId });
         }}
       />
     );
@@ -629,6 +604,8 @@ export default function PhotoMapScreen() {
         }}
         onMapReady={() => {
           console.log(`[PhotoMapScreen] MapView onMapReady fired.`);
+          // Not the first time (the markers were just created): only a rebuilt map needs them again.
+          if (mapReady) setMapGeneration((g) => g + 1);
           setMapReady(true);
         }}
         clusteringEnabled={false} 
@@ -712,83 +689,6 @@ export default function PhotoMapScreen() {
         </View>
       </Modal>
 
-      {/* Fullscreen Photo Viewer with progressive loading */}
-      <Modal
-        visible={selectedAssetIndex !== null}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setSelectedAssetIndex(null)}
-      >
-        {selectedAssetIndex !== null && (
-            <View style={styles.modalContainer}>
-            <TouchableOpacity 
-                style={[styles.closeButton, { padding: 15, borderRadius: 30, zIndex: 100 }]} 
-                onPress={() => setSelectedAssetIndex(null)}
-                hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
-            >
-                <X color="#fff" size={28} />
-            </TouchableOpacity>
-
-            <FlatList
-                data={swipeContextAssets}
-                horizontal
-                pagingEnabled
-                keyExtractor={(item, idx) => item.hash || item.id || idx.toString()}
-                initialScrollIndex={selectedAssetIndex}
-                onViewableItemsChanged={onViewableItemsChanged}
-                viewabilityConfig={viewabilityConfig}
-                getItemLayout={(data, index) => ({
-                    length: Dimensions.get('window').width,
-                    offset: Dimensions.get('window').width * index,
-                    index,
-                })}
-                renderItem={({ item: asset, index }) => (
-                <View style={{ width: Dimensions.get('window').width, height: Dimensions.get('window').height, justifyContent: 'center' }}>
-                    <View style={styles.progressiveImageContainer}>
-                    <>
-                        {/* Always mount the images so there's never a black screen flash when swapping states */}
-                        <Image 
-                            source={{ uri: asset.thumbUrl }} 
-                            style={styles.fullScreenImage} 
-                            contentFit="contain"
-                        />
-
-                        {/* High-res HD image foreground (fades in on top once loaded) */}
-                        {asset.fullUrl && (
-                            <Image 
-                            source={{ uri: asset.fullUrl }} 
-                            style={[styles.fullScreenImage, { position: 'absolute' }]} 
-                            contentFit="contain"
-                            transition={300}
-                            onLoad={() => setHdLoaded(true)}
-                            />
-                        )}
-
-                        {/* Loading pill while HD is loading */}
-                        {!hdLoaded && asset.fullUrl && (
-                            <View style={styles.hdLoadingIndicator}>
-                            <ActivityIndicator size="small" color="#fff" />
-                            <Text style={styles.hdLoadingText}>Loading HD...</Text>
-                            </View>
-                        )}
-
-                        {/* Conditionally mount video player as an overlay on top */}
-                        {asset.mediaType === 'video' && asset.fullUrl && selectedAssetIndex === index && (
-                            <AssetVideoPlayer 
-                                uri={asset.fullUrl} 
-                                style={[styles.fullScreenImage, { position: 'absolute' }]} 
-                                shouldPlay={true}
-                                nativeControls={true}
-                            />
-                        )}
-                    </>
-                    </View>
-                </View>
-                )}
-            />
-            </View>
-        )}
-      </Modal>
     </View>
   );
 }
@@ -885,53 +785,6 @@ const styles = StyleSheet.create({
     color: '#ccc',
     fontSize: 14,
     textAlign: 'center',
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.95)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeButton: {
-    position: 'absolute',
-    top: 50,
-    right: 20,
-    zIndex: 10,
-    padding: 10,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 25,
-  },
-  progressiveImageContainer: {
-    flex: 1,
-    width: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#000',
-  },
-  fullScreenImage: {
-    position: 'absolute',
-    width: '100%',
-    height: '100%',
-    backgroundColor: 'transparent',
-  },
-  hdImageOverlay: {
-    zIndex: 1,
-  },
-  hdLoadingIndicator: {
-    position: 'absolute',
-    bottom: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    zIndex: 2,
-  },
-  hdLoadingText: {
-    color: '#fff',
-    fontSize: 12,
-    marginLeft: 8,
   },
   clusterModalContainer: {
     flex: 1,
