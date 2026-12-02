@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions, DeviceEventEmitter, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
@@ -80,6 +81,7 @@ const FaceCard = React.memo(function FaceCard({ album, isSelected, selectionMode
 // Same rationale as FaceCard: keeps the cover Image's source object identity
 // stable across unrelated re-renders of the parent list.
 const AlbumRow = React.memo(function AlbumRow({ album, onPress }) {
+    const { t } = useLanguage();
     const coverSource = useMemo(() => {
         const uri = buildImageDataUri(album.info.coverImage);
         return uri ? { uri } : null;
@@ -99,13 +101,14 @@ const AlbumRow = React.memo(function AlbumRow({ album, onPress }) {
             </View>
             <View style={styles.infoContainer}>
                 <Text style={styles.titleText} numberOfLines={1}>{album.name}</Text>
-                {count > 0 && <Text style={styles.subtitleText}>{count} items</Text>}
+                {count > 0 && <Text style={styles.subtitleText}>{t('{{count}} items', { count })}</Text>}
             </View>
         </TouchableOpacity>
     );
 });
 
 export default function FolderDetailScreen() {
+    const { t } = useLanguage();
     const route = useRoute();
     const navigation = useNavigation();
     
@@ -182,12 +185,15 @@ export default function FolderDetailScreen() {
         const count = selectedIds.size;
         if (count === 0) return;
         Alert.alert(
-            'Delete People',
-            `Delete ${count} ${count === 1 ? 'person' : 'people'}? This will not delete the photos inside.`,
+            t('Delete People'),
+            t(count === 1
+                ? 'Delete {{count}} person? This will not delete the photos inside.'
+                : 'Delete {{count}} people? This will not delete the photos inside.',
+            { count }),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('Cancel'), style: 'cancel' },
                 {
-                    text: 'Delete', style: 'destructive', onPress: async () => {
+                    text: t('Delete'), style: 'destructive', onPress: async () => {
                         setBusy(true);
                         try {
                             const ids = Array.from(selectedIds);
@@ -197,7 +203,7 @@ export default function FolderDetailScreen() {
                                 DeviceEventEmitter.emit('albumDeleted');
                                 cancelSelection();
                             } else {
-                                Alert.alert('Delete Failed', 'Could not delete the selected people. Please try again.');
+                                Alert.alert(t('Delete Failed'), t('Could not delete the selected people. Please try again.'));
                             }
                         } finally {
                             setBusy(false);
@@ -249,7 +255,7 @@ export default function FolderDetailScreen() {
                 DeviceEventEmitter.emit('albumDeleted');
                 cancelSelection();
             } else {
-                Alert.alert('Merge Failed', 'Could not merge the selected people. Please try again.');
+                Alert.alert(t('Merge Failed'), t('Could not merge the selected people. Please try again.'));
             }
         } finally {
             setBusy(false);
@@ -275,8 +281,8 @@ export default function FolderDetailScreen() {
                         </View>
                     </View>
                     <View style={styles.infoContainer}>
-                        <Text style={styles.titleText} numberOfLines={1}>{folder.name}</Text>
-                        <Text style={styles.subtitleText}>{folder.children ? folder.children.length : 0} items</Text>
+                        <Text style={styles.titleText} numberOfLines={1}>{folder.name === 'Faces' ? t('Faces') : folder.name}</Text>
+                        <Text style={styles.subtitleText}>{t('{{count}} items', { count: folder.children?.length || 0 })}</Text>
                     </View>
                 </TouchableOpacity>
             );
@@ -306,7 +312,7 @@ export default function FolderDetailScreen() {
             <View style={styles.header}>
                 {selectionMode ? (
                     <TouchableOpacity onPress={cancelSelection} style={styles.cancelButton}>
-                        <Text style={styles.headerActionText} numberOfLines={1}>Cancel</Text>
+                        <Text style={styles.headerActionText} numberOfLines={1}>{t('Cancel')}</Text>
                     </TouchableOpacity>
                 ) : (
                     <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.iconButton}>
@@ -314,7 +320,7 @@ export default function FolderDetailScreen() {
                     </TouchableOpacity>
                 )}
                 <Text style={styles.title} numberOfLines={1}>
-                    {selectionMode ? `${selectedIds.size} Selected` : folderName}
+                    {selectionMode ? t('{{1}} Selected', { 1: selectedIds.size }) : folderName === 'Faces' ? t('Faces') : folderName}
                 </Text>
                 <View style={{ width: 44 }} />
             </View>
@@ -328,7 +334,7 @@ export default function FolderDetailScreen() {
                     ListEmptyComponent={
                         <View style={styles.emptyContainer}>
                             <Folder color="#D1D1D6" size={60} strokeWidth={1.5} />
-                            <Text style={styles.emptyText}>Empty Folder</Text>
+                            <Text style={styles.emptyText}>{t('Empty Folder')}</Text>
                         </View>
                     }
                 />
@@ -341,7 +347,7 @@ export default function FolderDetailScreen() {
                         disabled={selectedIds.size < 2 || busy}
                     >
                         <Combine color={selectedIds.size < 2 ? '#C7C7CC' : '#007AFF'} size={22} />
-                        <Text style={[styles.toolbarButtonText, selectedIds.size < 2 && styles.toolbarButtonTextDisabled]}>Merge</Text>
+                        <Text style={[styles.toolbarButtonText, selectedIds.size < 2 && styles.toolbarButtonTextDisabled]}>{t('Merge')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={[styles.toolbarButton, selectedIds.size === 0 && styles.toolbarButtonDisabled]}
@@ -349,7 +355,7 @@ export default function FolderDetailScreen() {
                         disabled={selectedIds.size === 0 || busy}
                     >
                         <Trash2 color={selectedIds.size === 0 ? '#C7C7CC' : '#FF3B30'} size={22} />
-                        <Text style={[styles.toolbarButtonText, styles.toolbarButtonTextDestructive, selectedIds.size === 0 && styles.toolbarButtonTextDisabled]}>Delete</Text>
+                        <Text style={[styles.toolbarButtonText, styles.toolbarButtonTextDestructive, selectedIds.size === 0 && styles.toolbarButtonTextDisabled]}>{t('Delete')}</Text>
                     </TouchableOpacity>
                 </View>
             )}
@@ -371,23 +377,23 @@ export default function FolderDetailScreen() {
                     style={styles.modalOverlay}
                 >
                     <View style={styles.promptContainer}>
-                        <Text style={styles.promptTitle}>Merge {selectedIds.size} People</Text>
-                        <Text style={styles.promptSubtitle}>All their photos will be combined into one person.</Text>
+                        <Text style={styles.promptTitle}>{t('Merge {{count}} People', { count: selectedIds.size })}</Text>
+                        <Text style={styles.promptSubtitle}>{t('All their photos will be combined into one person.')}</Text>
                         <TextInput
                             style={styles.promptInput}
                             value={mergePrompt.text}
                             onChangeText={t => setMergePrompt(prev => ({ ...prev, text: t }))}
-                            placeholder="Name"
+                            placeholder={t('Name')}
                             autoFocus
                             returnKeyType="done"
                             onSubmitEditing={handleMergeSubmit}
                         />
                         <View style={styles.promptActions}>
                             <TouchableOpacity style={styles.promptBtn} onPress={() => setMergePrompt({ visible: false, text: '' })}>
-                                <Text style={styles.promptBtnCancel}>Cancel</Text>
+                                <Text style={styles.promptBtnCancel}>{t('Cancel')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.promptBtn} onPress={handleMergeSubmit}>
-                                <Text style={styles.promptBtnSubmit}>Merge</Text>
+                                <Text style={styles.promptBtnSubmit}>{t('Merge')}</Text>
                             </TouchableOpacity>
                         </View>
                     </View>

@@ -13,6 +13,8 @@ import { startKeepAlive, stopKeepAlive } from '../../modules/expo-background-kee
 import FirstBackupService, { FIRST_BACKUP_CHANGED_EVENT } from './FirstBackupService';
 import { logMetric, logSincePairedOnce } from '../utils/scaleMetrics';
 import { setLastBackupAt } from './backupHistory';
+import { createTranslator } from '../i18n/messages';
+import { getPreferredLocale } from '../i18n/localePreference';
 
 export const BACKGROUND_BACKUP_TASK = 'LOMO_BACKUP_TASK';
 export const BACKGROUND_LOCATION_TASK = 'LOMO_LOCATION_TASK';
@@ -150,6 +152,8 @@ class AutoBackupManager {
         if (Platform.OS === 'android') {
             // Android: persistent system notification
             try {
+                const locale = await getPreferredLocale();
+                const t = createTranslator(locale);
                 const { status } = await Notifications.getPermissionsAsync();
                 if (status !== 'granted') {
                     await Notifications.requestPermissionsAsync();
@@ -164,8 +168,11 @@ class AutoBackupManager {
                 await Notifications.scheduleNotificationAsync({
                     identifier: 'LOMO_BACKUP_STATUS',
                     content: {
-                        title: 'Lomorage Background Sync',
-                        body: message,
+                        title: t('Lomorage Background Sync'),
+                        body: t('Backing up {{current}} of {{total}} photos...', {
+                            current: current.toLocaleString(locale),
+                            total: total.toLocaleString(locale),
+                        }),
                         android: {
                             sticky: true,
                             ongoing: true,
@@ -201,13 +208,18 @@ class AutoBackupManager {
 
             const { status } = await Notifications.getPermissionsAsync();
             if (status !== 'granted') return;
+            const locale = await getPreferredLocale();
+            const t = createTranslator(locale);
 
             // Re-scheduling under the same identifier replaces any previously armed reminder.
             await Notifications.scheduleNotificationAsync({
                 identifier: STALE_BACKUP_REMINDER_ID,
                 content: {
                     title: 'Lomorage',
-                    body: `${pendingCount} photo${pendingCount > 1 ? 's' : ''} still waiting to back up. Open Lomorage to finish syncing.`,
+                    body: t(pendingCount === 1
+                        ? '{{count}} photo still waiting to back up. Open Lomorage to finish syncing.'
+                        : '{{count}} photos still waiting to back up. Open Lomorage to finish syncing.',
+                    { count: pendingCount.toLocaleString(locale) }),
                 },
                 trigger: {
                     type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -999,10 +1011,15 @@ TaskManager.defineTask(BACKGROUND_BACKUP_TASK, async () => {
                     if (syncedCount > 0) {
                         const { status } = await Notifications.getPermissionsAsync();
                         if (status === 'granted') {
+                            const locale = await getPreferredLocale();
+                            const t = createTranslator(locale);
                             await Notifications.scheduleNotificationAsync({
                                 content: {
-                                    title: 'Lomorage Sync Complete',
-                                    body: `Successfully backed up ${syncedCount} new photo${syncedCount > 1 ? 's' : ''} in the background.`,
+                                    title: t('Lomorage Sync Complete'),
+                                    body: t(syncedCount === 1
+                                        ? 'Successfully backed up {{count}} new photo in the background.'
+                                        : 'Successfully backed up {{count}} new photos in the background.',
+                                    { count: syncedCount.toLocaleString(locale) }),
                                     sound: true,
                                 },
                                 trigger: null,

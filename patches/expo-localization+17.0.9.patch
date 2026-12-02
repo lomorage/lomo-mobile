@@ -1,0 +1,33 @@
+diff --git a/node_modules/expo-localization/plugin/build/withExpoLocalization.js b/node_modules/expo-localization/plugin/build/withExpoLocalization.js
+--- a/node_modules/expo-localization/plugin/build/withExpoLocalization.js
++++ b/node_modules/expo-localization/plugin/build/withExpoLocalization.js
+@@ -84,7 +84,9 @@ function withExpoLocalizationAndroid(config, data) {
+         });
+         config = (0, config_plugins_1.withAppBuildGradle)(config, (config) => {
+             if (config.modResults.language === 'groovy') {
+-                config.modResults.contents = config_plugins_1.AndroidConfig.CodeMod.appendContentsInsideDeclarationBlock(config.modResults.contents, 'defaultConfig', `    resourceConfigurations += [${supportedLocales.map((lang) => `"${lang}"`).join(', ')}]\n    `);
++                // AAPT expects Android resource qualifiers; the locale manifest still uses BCP-47.
++                const resourceLocales = supportedLocales.map((tag) => tag.includes('-') ? `b+${tag.replace(/-/g, '+')}` : tag);
++                config.modResults.contents = config_plugins_1.AndroidConfig.CodeMod.appendContentsInsideDeclarationBlock(config.modResults.contents, 'defaultConfig', `    resourceConfigurations += [${resourceLocales.map((lang) => `"${lang}"`).join(', ')}]\n    `);
+             }
+             else {
+                 config_plugins_1.WarningAggregator.addWarningAndroid('expo-localization supportedLocales', `Cannot automatically configure app build.gradle if it's not groovy`);
+diff --git a/node_modules/expo-localization/plugin/src/withExpoLocalization.ts b/node_modules/expo-localization/plugin/src/withExpoLocalization.ts
+--- a/node_modules/expo-localization/plugin/src/withExpoLocalization.ts
++++ b/node_modules/expo-localization/plugin/src/withExpoLocalization.ts
+@@ -122,10 +122,14 @@ function withExpoLocalizationAndroid(config: ExpoConfig, data: PluginConfig) {
+     });
+     config = withAppBuildGradle(config, (config) => {
+       if (config.modResults.language === 'groovy') {
++        // AAPT expects Android resource qualifiers; the locale manifest still uses BCP-47.
++        const resourceLocales = supportedLocales.map((tag) =>
++          tag.includes('-') ? `b+${tag.replace(/-/g, '+')}` : tag
++        );
+         config.modResults.contents = AndroidConfig.CodeMod.appendContentsInsideDeclarationBlock(
+           config.modResults.contents,
+           'defaultConfig',
+-          `    resourceConfigurations += [${supportedLocales.map((lang) => `"${lang}"`).join(', ')}]\n    `
++          `    resourceConfigurations += [${resourceLocales.map((lang) => `"${lang}"`).join(', ')}]\n    `
+         );
+       } else {
+         WarningAggregator.addWarningAndroid(

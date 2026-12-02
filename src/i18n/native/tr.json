@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage, sunucunuzu bulmak için yerel ağınıza erişime ihtiyaç duyar.",
+    "NSPhotoLibraryUsageDescription": "Lomorage, fotoğraflarınızı ve videolarınızı kendi sunucunuza yedeklemek için bunlara erişmelidir.",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage fotoğraflarınızı fotoğraf kütüphanenize indirme iznine ihtiyaç duyuyor.",
+    "NSCameraUsageDescription": "Lomorage, oturum açma veya kurulum QR kodunu taramak için kameraya erişmelidir.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage, aldıkları ve arka plan yedeklemelerini destekleyecek fotoğrafları organize etmek için yerinizi kullanabilir.",
+    "NSLocationWhenInUseUsageDescription": "Lomorage, aldıkları fotoğraflar organize etmek için yerinizi kullanabilir."
+  }
+}

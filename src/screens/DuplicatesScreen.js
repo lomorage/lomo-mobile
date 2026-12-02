@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
     StyleSheet, 
@@ -89,6 +91,7 @@ function LazyLocalAsset({ asset, style, onMetadata, serverEpoch, ...rest }) {
 // Standalone card for one asset within a duplicate group.
 // Needed so that useState (for lazy metadata) follows React Hooks rules (no hooks in loops).
 const AssetCard = React.memo(function AssetCard({ asset, idx, isSelected, onToggle, onSize, globalMeta, onOpenCompare, serverEpoch }) {
+    const { t } = useLanguage();
     const isBest = idx === 0;
     const [localMeta, setLocalMeta] = React.useState({ width: 0, height: 0, size: 0 });
     // asset.displayUri is built once (in AIService.findDuplicateGroups) against whatever
@@ -138,7 +141,7 @@ const AssetCard = React.memo(function AssetCard({ asset, idx, isSelected, onTogg
                     {/* Keep / Duplicate Badge */}
                     <View style={[styles.badge, isBest ? styles.badgeKeep : styles.badgeDup]}>
                         <Text style={[styles.badgeText, isBest ? styles.badgeTextKeep : styles.badgeTextDup]}>
-                            {isBest ? 'Keep' : 'Duplicate'}
+                            {isBest ? t('Keep') : t('Duplicate')}
                         </Text>
                     </View>
                 </TouchableOpacity>
@@ -166,7 +169,7 @@ const AssetCard = React.memo(function AssetCard({ asset, idx, isSelected, onTogg
                         : (localMeta.size ? formatSizeLocal(localMeta.size) : '')}
                 </Text>
                 <Text style={styles.storageType}>
-                    {asset.isLocal ? 'Local' : 'Cloud'}
+                    {asset.isLocal ? t('Local') : t('Cloud')}
                 </Text>
             </View>
         </View>
@@ -180,10 +183,11 @@ const AssetCard = React.memo(function AssetCard({ asset, idx, isSelected, onTogg
 
 // Memoized group container to prevent massive FlatList re-renders when selection changes
 const DuplicateGroup = React.memo(function DuplicateGroup({ group, groupIndex, selectedMap, modalMeta, toggleSelect, handleSize, handleIgnoreGroup, handleDeleteGroup, onOpenCompare, serverEpoch }) {
+    const { t, locale } = useLanguage();
     const formatDate = (timestamp) => {
-        if (!timestamp) return 'Unknown Date';
+        if (!timestamp) return t('Unknown Date');
         const date = new Date(timestamp);
-        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+        return date.toLocaleString(locale, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     };
 
     const selectedInGroup = group.filter(a => selectedMap[a.id]).length;
@@ -192,7 +196,7 @@ const DuplicateGroup = React.memo(function DuplicateGroup({ group, groupIndex, s
         <View style={styles.card}>
             <View style={styles.cardHeader}>
                 <View>
-                    <Text style={styles.cardTitle}>Group {groupIndex + 1} ({group.length} photos)</Text>
+                    <Text style={styles.cardTitle}>{t('Group {{index}} ({{count}} photos)', { index: groupIndex + 1, count: group.length })}</Text>
                     <Text style={styles.cardSubtitle}>
                         {formatDate(group[0]?.createTime)}
                     </Text>
@@ -203,14 +207,14 @@ const DuplicateGroup = React.memo(function DuplicateGroup({ group, groupIndex, s
                             style={[styles.ignoreButton, { backgroundColor: '#FF3B30', borderColor: '#FF3B30', marginRight: 8 }]}
                             onPress={() => handleDeleteGroup(group)}
                         >
-                            <Text style={[styles.ignoreText, { color: '#FFF' }]}>Clean Up ({selectedInGroup})</Text>
+                            <Text style={[styles.ignoreText, { color: '#FFF' }]}>{t('Clean Up ({{count}})', { count: selectedInGroup })}</Text>
                         </TouchableOpacity>
                     )}
                     <TouchableOpacity
                         style={styles.ignoreButton}
                         onPress={() => handleIgnoreGroup(group)}
                     >
-                        <Text style={styles.ignoreText}>Ignore</Text>
+                        <Text style={styles.ignoreText}>{t('Ignore')}</Text>
                     </TouchableOpacity>
                 </View>
             </View>
@@ -245,6 +249,7 @@ const DuplicateGroup = React.memo(function DuplicateGroup({ group, groupIndex, s
 // Standalone page for one asset within the comparison swiper.
 // Encapsulates the loading/downloading state and metadata parsing for high-res/original photos.
 function CompareItemPage({ item, index, isSelected, onToggle, setModalMeta, isFocused }) {
+    const { t } = useLanguage();
     const isBest = index === 0;
     const [loading, setLoading] = useState(false);
     const [downloadedUri, setDownloadedUri] = useState(null);
@@ -331,7 +336,14 @@ function CompareItemPage({ item, index, isSelected, onToggle, setModalMeta, isFo
                         if (fileInfo.exists) {
                             fileSize = fileInfo.size || 0;
                         } else {
-                            const downloadResult = await FileSystem.downloadAsync(remoteUrl, localPath);
+                            const downloadResult = await FileSystem.downloadAsync(remoteUrl, localPath).catch(async error => {
+                                await FileSystem.deleteAsync(localPath, { idempotent: true }).catch(() => {});
+                                throw error;
+                            });
+                            if (downloadResult.status !== 200) {
+                                await FileSystem.deleteAsync(localPath, { idempotent: true });
+                                throw new Error(`Original download failed (HTTP ${downloadResult.status})`);
+                            }
                             targetUri = downloadResult.uri;
                             try {
                                 const newInfo = await FileSystem.getInfoAsync(targetUri, { size: true });
@@ -427,28 +439,28 @@ function CompareItemPage({ item, index, isSelected, onToggle, setModalMeta, isFo
                 <View style={styles.modalMetaRow}>
                     <View style={[styles.badge, isBest ? styles.badgeKeep : styles.badgeDup, { position: 'relative', top: 0, left: 0, alignSelf: 'flex-start', marginBottom: 12 }]}>
                         <Text style={[styles.badgeText, isBest ? styles.badgeTextKeep : styles.badgeTextDup]}>
-                            {isBest ? 'Recommend Keep' : 'Duplicate'}
+                            {isBest ? t('Recommend Keep') : t('Duplicate')}
                         </Text>
                     </View>
-                    <Text style={styles.modalFilename} numberOfLines={1}>{item.filename || 'Photo Details'}</Text>
+                    <Text style={styles.modalFilename} numberOfLines={1}>{item.filename || t('Photo Details')}</Text>
                 </View>
 
                 <View style={styles.modalSpecsRow}>
                     <View style={styles.specColumn}>
-                        <Text style={styles.specLabel}>Resolution</Text>
+                        <Text style={styles.specLabel}>{t('Resolution')}</Text>
                         <Text style={styles.specValue}>
                             {meta.width && meta.height ? `${meta.width}x${meta.height}` : '...'}
                         </Text>
                     </View>
                     <View style={styles.specColumn}>
-                        <Text style={styles.specLabel}>File Size</Text>
+                        <Text style={styles.specLabel}>{t('File Size')}</Text>
                         <Text style={styles.specValue}>
                             {meta.size ? formatSizeLocal(meta.size) : '...'}
                         </Text>
                     </View>
                     <View style={styles.specColumn}>
-                        <Text style={styles.specLabel}>Location</Text>
-                        <Text style={styles.specValue}>{item.isLocal ? 'Local' : 'Cloud Only'}</Text>
+                        <Text style={styles.specLabel}>{t('Location')}</Text>
+                        <Text style={styles.specValue}>{item.isLocal ? t('Local') : t('Cloud Only')}</Text>
                     </View>
                 </View>
 
@@ -461,7 +473,7 @@ function CompareItemPage({ item, index, isSelected, onToggle, setModalMeta, isFo
                     onPress={() => onToggle(item.id)}
                 >
                     <Text style={styles.modalSelectBtnText}>
-                        {isSelected ? 'Keep this photo (Deselect)' : 'Delete this photo (Select)'}
+                        {isSelected ? t('Keep this photo (Deselect)') : t('Delete this photo (Select)')}
                     </Text>
                 </TouchableOpacity>
             </View>
@@ -470,6 +482,7 @@ function CompareItemPage({ item, index, isSelected, onToggle, setModalMeta, isFo
 }
 
 export default function DuplicatesScreen() {
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation();
     const { debugMode } = useSettings();
@@ -525,10 +538,10 @@ export default function DuplicatesScreen() {
         } catch (error) {
             console.error('[DuplicatesScreen] Failed to load duplicates:', error);
             Alert.alert(
-                'Oops', 
+                t('Oops'),
                 debugMode 
-                    ? `Failed to load duplicates: ${error.message}` 
-                    : 'We ran into a hiccup while finding duplicates. Please try again.'
+                    ? t('Failed to load duplicates: {{1}}', { 1: error.message })
+                    : t('We ran into a hiccup while finding duplicates. Please try again.')
             );
         } finally {
             setLoading(false);
@@ -563,12 +576,12 @@ export default function DuplicatesScreen() {
         const firstId = group[0]?.id;
 
         Alert.alert(
-            'Ignore Group',
-            'This group will not appear in the cleanup list again.',
+            t('Ignore Group'),
+            t('This group will not appear in the cleanup list again.'),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('Cancel'), style: 'cancel' },
                 { 
-                    text: 'Ignore', 
+                    text: t('Ignore'),
                     style: 'destructive',
                     onPress: () => {
                         // Optimistically remove from UI immediately
@@ -588,7 +601,7 @@ export default function DuplicatesScreen() {
                 }
             ]
         );
-    }, []);
+    }, [t]);
 
     let selectedCount = 0;
     let selectedSize = 0; // bytes
@@ -609,12 +622,12 @@ export default function DuplicatesScreen() {
         if (selectedCount === 0) return;
 
         Alert.alert(
-            'Confirm Deletion',
-            `Are you sure you want to delete the selected ${selectedCount} photos? This will free up ${formatSize(selectedSize)}.`,
+            t('Confirm Deletion'),
+            t('Are you sure you want to delete the selected {{1}} photos? This will free up {{2}}.', { 1: selectedCount, 2: formatSize(selectedSize) }),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('Cancel'), style: 'cancel' },
                 {
-                    text: 'Confirm Delete',
+                    text: t('Confirm Delete'),
                     style: 'destructive',
                     onPress: async () => {
                         setDeleting(true);
@@ -648,8 +661,8 @@ export default function DuplicatesScreen() {
                                 } catch (le) {
                                     console.log('[DuplicatesScreen] Local deletion cancelled or failed:', le.message);
                                     Alert.alert(
-                                        'Action Cancelled', 
-                                        'No photos were deleted because system permission was not granted.'
+                                        t('Action Cancelled'),
+                                        t('No photos were deleted because system permission was not granted.')
                                     );
                                     setDeleting(false);
                                     return;
@@ -666,18 +679,18 @@ export default function DuplicatesScreen() {
                             // 4. Reload duplicates list to reflect changes
                             AIService.clearDuplicateCache();
                             if (kept.size > 0) {
-                                Alert.alert('Not All Deleted', keptMessage(kept.size));
+                                Alert.alert(t('Not All Deleted'), keptMessage(kept.size, t));
                             } else {
-                                Alert.alert('Success', `Selected photos cleaned up successfully!`);
+                                Alert.alert(t('Success'), t('Selected photos cleaned up successfully!'));
                             }
                             loadDuplicates();
                         } catch (err) {
                             console.error('[DuplicatesScreen] Deletion error:', err);
                             Alert.alert(
-                                'Cleanup Incomplete', 
+                                t('Cleanup Incomplete'),
                                 debugMode 
-                                    ? `Error cleaning photos: ${err.message}` 
-                                    : 'We couldn\'t finish cleaning up all selected photos. Please check your connection and try again.'
+                                    ? t('Error cleaning photos: {{1}}', { 1: err.message })
+                                    : t('We couldn\'t finish cleaning up all selected photos. Please check your connection and try again.')
                             );
                         } finally {
                             setDeleting(false);
@@ -715,17 +728,20 @@ export default function DuplicatesScreen() {
         });
 
         if (groupSelectedCount === 0) {
-            Alert.alert('No Selection', 'Please select at least one duplicate to delete in this group.');
+            Alert.alert(t('No Selection'), t('Please select at least one duplicate to delete in this group.'));
             return;
         }
 
         Alert.alert(
-            'Confirm Cleanup',
-            `Are you sure you want to delete ${groupSelectedCount} selected ${groupSelectedCount === 1 ? 'photo' : 'photos'} in this group? This will free up ${formatSize(groupSelectedSize)}.`,
+            t('Confirm Cleanup'),
+            t(groupSelectedCount === 1
+                ? 'Are you sure you want to delete {{count}} selected photo in this group? This will free up {{size}}.'
+                : 'Are you sure you want to delete {{count}} selected photos in this group? This will free up {{size}}.',
+            { count: groupSelectedCount, size: formatSize(groupSelectedSize) }),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('Cancel'), style: 'cancel' },
                 {
-                    text: 'Clean Up',
+                    text: t('Clean Up'),
                     style: 'destructive',
                     onPress: async () => {
                         setDeleting(true);
@@ -751,11 +767,11 @@ export default function DuplicatesScreen() {
                             const assetIds = group.map(a => a.id);
                             AIService.removeDuplicateGroupFromCache(assetIds);
                             setGroups(prev => prev.filter(g => g !== group));
-                            if (kept.size > 0) Alert.alert('Not All Deleted', keptMessage(kept.size));
+                            if (kept.size > 0) Alert.alert(t('Not All Deleted'), keptMessage(kept.size, t));
                             
                         } catch (err) {
                             console.error('[DuplicatesScreen] Group deletion error:', err);
-                            Alert.alert('Cleanup Error', 'Failed to clean up some photos.');
+                            Alert.alert(t('Cleanup Error'), t('Failed to clean up some photos.'));
                         } finally {
                             setDeleting(false);
                         }
@@ -763,7 +779,7 @@ export default function DuplicatesScreen() {
                 }
             ]
         );
-    }, [selectedMap]);
+    }, [selectedMap, t]);
 
     const handleOpenCompare = useCallback((group, idx) => {
         setCompareGroup(group);
@@ -792,12 +808,12 @@ export default function DuplicatesScreen() {
             {/* Header */}
             <View style={[styles.header, { height: 56 }]}>
                 <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-                    <ChevronLeft color="#007AFF" size={26} />
+                    <DirectionalIcon icon={ChevronLeft} color="#007AFF" size={26} />
                 </TouchableOpacity>
                 <View style={styles.headerTitleContainer}>
-                    <Text style={styles.title}>Duplicates Cleanup</Text>
+                    <Text style={styles.title}>{t('Duplicates Cleanup')}</Text>
                     {!loading && groups.length > 0 && (
-                        <Text style={styles.subtitle}>Found {groups.length} groups of duplicates</Text>
+                        <Text style={styles.subtitle}>{t('Found {{count}} groups of duplicates', { count: groups.length })}</Text>
                     )}
                 </View>
                 <View style={{ width: 40 }} />
@@ -807,11 +823,11 @@ export default function DuplicatesScreen() {
             {loading ? (
                 <View style={styles.centerContainer}>
                     <ActivityIndicator size="large" color="#007AFF" />
-                    <Text style={styles.loadingText}>Scanning library for duplicates...</Text>
+                    <Text style={styles.loadingText}>{t('Scanning library for duplicates...')}</Text>
                     <Text style={styles.loadingSubtext}>
                         {debugMode 
-                            ? 'This may take a few seconds, clustering photos by perceptual hash...' 
-                            : 'This may take a few moments while we find similar photos for you...'}
+                            ? t('This may take a few seconds, clustering photos by perceptual hash...')
+                            : t('This may take a few moments while we find similar photos for you...')}
                     </Text>
                 </View>
             ) : groups.length === 0 ? (
@@ -819,10 +835,10 @@ export default function DuplicatesScreen() {
                     <View style={styles.emptyIconContainer}>
                         <Copy color="#A2A2A2" size={60} strokeWidth={1.2} />
                     </View>
-                    <Text style={styles.emptyText}>Your library is clean!</Text>
-                    <Text style={styles.emptySubtext}>No duplicates or highly similar photos found.</Text>
+                    <Text style={styles.emptyText}>{t('Your library is clean!')}</Text>
+                    <Text style={styles.emptySubtext}>{t('No duplicates or highly similar photos found.')}</Text>
                     <TouchableOpacity style={styles.reloadBtn} onPress={() => loadDuplicates(true)}>
-                        <Text style={styles.reloadBtnText}>Rescan</Text>
+                        <Text style={styles.reloadBtnText}>{t('Rescan')}</Text>
                     </TouchableOpacity>
                 </View>
             ) : (
@@ -838,8 +854,8 @@ export default function DuplicatesScreen() {
             {!loading && groups.length > 0 && (
                 <View style={styles.footer}>
                     <View style={styles.footerLeft}>
-                        <Text style={styles.footerCount}>Selected {selectedCount} photos</Text>
-                        <Text style={styles.footerSavings}>Save {formatSize(selectedSize)}</Text>
+                        <Text style={styles.footerCount}>{t('Selected {{count}} photos', { count: selectedCount })}</Text>
+                        <Text style={styles.footerSavings}>{t('Save {{size}}', { size: formatSize(selectedSize) })}</Text>
                     </View>
                     <TouchableOpacity 
                         disabled={selectedCount === 0 || deleting}
@@ -851,7 +867,7 @@ export default function DuplicatesScreen() {
                         ) : (
                             <>
                                 <Trash2 color="#fff" size={18} />
-                                <Text style={styles.deleteBtnText}>Clean Selected</Text>
+                                <Text style={styles.deleteBtnText}>{t('Clean Selected')}</Text>
                             </>
                         )}
                     </TouchableOpacity>
@@ -869,9 +885,10 @@ export default function DuplicatesScreen() {
                     <View style={[styles.modalBg, { paddingTop: Math.max(insets.top, 0) }]}>
                         <View style={styles.modalHeader}>
                             <View>
-                                <Text style={styles.modalTitle}>Compare Duplicates</Text>
+                                <Text style={styles.modalTitle}>{t('Compare Duplicates')}</Text>
                                 <Text style={styles.modalSubtitle}>
-                                    Photo {compareIndex + 1} of {compareGroup.length} (Swipe left/right to compare)
+                                    {t('Photo {{current}} of {{total}}', { current: compareIndex + 1, total: compareGroup.length })}
+                                    {' ' + t('(Swipe left/right to compare)')}
                                 </Text>
                             </View>
                             <TouchableOpacity 

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/LanguageContext';
 import React from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
@@ -9,12 +10,13 @@ import { ShieldAlert } from 'lucide-react-native';
  * RegisterScreen (right after creating an account) or ShowSignInCodeScreen
  * (re-generating one later) without ever saving the code to disk.
  */
-export default function PairingQRModal({ visible, payload, title = 'Sign-in code', subtitle, onDone }) {
+export default function PairingQRModal({ visible, payload, title, subtitle, onDone }) {
+    const { t } = useLanguage();
     return (
         <Modal visible={visible} animationType="fade" transparent>
             <View style={styles.overlay}>
                 <View style={styles.card}>
-                    <Text style={styles.title}>{title}</Text>
+                    <Text style={styles.title}>{title ?? t('Sign-in code')}</Text>
                     {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
 
                     {payload && (
@@ -25,13 +27,11 @@ export default function PairingQRModal({ visible, payload, title = 'Sign-in code
 
                     <View style={styles.warning}>
                         <ShieldAlert size={16} color="#B45309" />
-                        <Text style={styles.warningText}>
-                            This code contains their password. Only let them scan it directly — don&apos;t screenshot or forward it.
-                        </Text>
+                        <Text style={styles.warningText}>{t('This code contains their password. Only let them scan it directly — don\'t screenshot or forward it.')}</Text>
                     </View>
 
                     <TouchableOpacity style={styles.button} onPress={onDone}>
-                        <Text style={styles.buttonText}>Done</Text>
+                        <Text style={styles.buttonText}>{t('Done')}</Text>
                     </TouchableOpacity>
                 </View>
             </View>

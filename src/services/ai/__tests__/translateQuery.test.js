@@ -21,6 +21,19 @@ describe('containsChinese', () => {
 });
 
 describe('translateToEnglish', () => {
+  test.each([
+    ['gato', 'es'],
+    ['Katze', 'de'],
+    ['고양이', 'ko'],
+    ['貓', 'zh-Hant'],
+    ['قط', 'ar'],
+    ['แมว', 'th'],
+  ])('matches the localized search example %s offline', async (term, locale) => {
+    axios.get.mockClear();
+    await expect(translateToEnglish(term, locale)).resolves.toBe('cat');
+    expect(axios.get).not.toHaveBeenCalled();
+  });
+
   test('returns non-Chinese input unchanged without calling the network', async () => {
     const result = await translateToEnglish('cat beach');
     expect(result).toBe('cat beach');

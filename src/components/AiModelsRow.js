@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import ModelAssetService from '../services/ModelAssetService';
@@ -5,6 +6,7 @@ import { formatBytesLog } from '../utils/formatters';
 
 // Settings row for the on-demand AI models: size before download, live progress, retry.
 export default function AiModelsRow({ style }) {
+    const { t } = useLanguage();
     const [ready, setReady] = useState(null); // null until the first disk check finishes
     const [dl, setDl] = useState(ModelAssetService.getState());
 
@@ -31,26 +33,26 @@ export default function AiModelsRow({ style }) {
     let description;
     if (downloading) {
         const pct = dl.totalBytes ? Math.floor((dl.downloadedBytes / dl.totalBytes) * 100) : 0;
-        description = `Downloading… ${pct}% (${formatBytesLog(dl.downloadedBytes, { decimals: 0 })} of ${formatBytesLog(dl.totalBytes, { decimals: 0 })})`;
+        description = t('Downloading… {{1}}% ({{2}} of {{3}})', { 1: pct, 2: formatBytesLog(dl.downloadedBytes, { decimals: 0 }), 3: formatBytesLog(dl.totalBytes, { decimals: 0 }) });
     } else if (ready) {
-        description = 'Downloaded. Runs on this phone, no internet needed.';
+        description = t('Downloaded. Runs on this phone, no internet needed.');
     } else if (dl.status === 'error' && dl.errorCode === 'INSUFFICIENT_SPACE') {
-        description = `${dl.error}. Free up some space on this phone and try again.`;
+        description = t('{{1}}. Free up some space on this phone and try again.', { 1: dl.error });
     } else if (dl.status === 'error') {
-        description = `Download failed. Check your connection and try again. (${dl.error})`;
+        description = t('Download failed. Check your connection and try again. ({{1}})', { 1: dl.error });
     } else {
-        description = `One-time download of about ${formatBytesLog(total, { decimals: 0 })}, needed for search and faces. Wi-Fi recommended. If your phone is nearly full, back up and free up space first.`;
+        description = t('One-time download of about {{1}}, needed for search and faces. Wi-Fi recommended. If your phone is nearly full, back up and free up space first.', { 1: formatBytesLog(total, { decimals: 0 }) });
     }
 
     return (
         <View style={style}>
             <View style={styles.text}>
-                <Text style={styles.label}>AI Models</Text>
+                <Text style={styles.label}>{t('AI Models')}</Text>
                 <Text style={styles.description}>{description}</Text>
             </View>
             {!ready && !downloading && (
                 <TouchableOpacity style={styles.button} onPress={download} accessibilityRole="button">
-                    <Text style={styles.buttonText}>{dl.status === 'error' ? 'Retry' : 'Download'}</Text>
+                    <Text style={styles.buttonText}>{dl.status === 'error' ? t('Retry') : t('Download')}</Text>
                 </TouchableOpacity>
             )}
         </View>

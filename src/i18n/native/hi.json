@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage को आपके सर्वर को खोजने के लिए अपने स्थानीय नेटवर्क तक पहुंच की जरूरत है।",
+    "NSPhotoLibraryUsageDescription": "Lomorage को आपकी फ़ोटो और वीडियो का बैकअप आपके अपने सर्वर पर रखने के लिए उनका ऐक्सेस चाहिए।",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage को आपकी फोटो लाइब्रेरी में डाउनलोड की गई तस्वीरों को बचाने के लिए अनुमति की आवश्यकता है।",
+    "NSCameraUsageDescription": "Lomorage को लॉग इन या सेटअप का QR कोड स्कैन करने के लिए कैमरे का ऐक्सेस चाहिए।",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage उन तस्वीरों को व्यवस्थित करने के लिए अपने स्थान का उपयोग कर सकता है, जहां वे पृष्ठभूमि बैकअप का समर्थन करते थे।",
+    "NSLocationWhenInUseUsageDescription": "Lomorage उन तस्वीरों को व्यवस्थित करने के लिए अपने स्थान का उपयोग कर सकता है, जहां वे लिए गए थे।"
+  }
+}

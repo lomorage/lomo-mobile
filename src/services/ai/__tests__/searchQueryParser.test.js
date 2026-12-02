@@ -117,6 +117,22 @@ describe('extractTimeRange', () => {
       expect(result.endTime).toBe(endOfDay(day));
     });
 
+    test('August 2022 searches the whole month without a semantic query', () => {
+      expect(extractTimeRange('August 2022')).toEqual({
+        startTime: startOfDay(new Date(2022, 7, 1)),
+        endTime: endOfDay(new Date(2022, 7, 31)),
+        remainingText: '',
+      });
+    });
+
+    test('a named month range preserves search text and handles leap years', () => {
+      expect(extractTimeRange('beach FEBRUARY 2024')).toEqual({
+        startTime: startOfDay(new Date(2024, 1, 1)),
+        endTime: endOfDay(new Date(2024, 1, 29)),
+        remainingText: 'beach',
+      });
+    });
+
     test('YYYY-MM resolves to the full calendar month', () => {
       const result = extractTimeRange('2024-03');
       expect(result.startTime).toBe(new Date(2024, 2, 1, 0, 0, 0, 0).getTime());

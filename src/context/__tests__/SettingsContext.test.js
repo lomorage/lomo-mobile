@@ -67,10 +67,23 @@ describe('loadSettings (mount)', () => {
     await renderSettingsProvider();
     expect(latestSettings.debugMode).toBe(false);
     expect(latestSettings.autoBackupEnabled).toBe(true);
+    expect(latestSettings.cacheFullSizePhotos).toBe(true);
     expect(latestSettings.hashConcurrency).toBe(2);
     expect(latestSettings.searchThreshold).toBe(0.25);
     expect(latestSettings.excludedAlbums).toEqual([]);
     expect(latestSettings.isLoading).toBe(false);
+  });
+
+  test('turning off full-size photo caching persists across launches', async () => {
+    const key = 'lomorage_cache_full_size_photos';
+    await renderSettingsProvider();
+    await act(async () => { await latestSettings.updateCacheFullSizePhotos(false); });
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(key, 'false');
+    expect(latestSettings.cacheFullSizePhotos).toBe(false);
+
+    SecureStore.getItemAsync.mockImplementation(async name => name === key ? 'false' : null);
+    await renderSettingsProvider();
+    expect(latestSettings.cacheFullSizePhotos).toBe(false);
   });
 
   test('a fresh install remembers it, so the face dry-run prompt never shows after login', async () => {

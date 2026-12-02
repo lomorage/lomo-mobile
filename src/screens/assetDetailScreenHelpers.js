@@ -19,9 +19,9 @@ const toMs = (value) => (value > 0 ? (value < 1e11 ? value * 1000 : value) : 0);
 // The date line under a photo. Some items have no taken date (creationTime 0: e.g. videos, which
 // have no EXIF to fall back on); showing 12/31/1969 for those is wrong, so use the file's
 // modification time and otherwise show nothing.
-export const formatTakenDate = (item) => {
+export const formatTakenDate = (item, locale) => {
     const ms = toMs(item && item.creationTime) || toMs(item && item.modificationTime);
-    return ms > 0 ? new Date(ms).toLocaleString() : '';
+    return ms > 0 ? new Date(ms).toLocaleString(locale) : '';
 };
 
 // Usable coordinates, or null: 0,0 is what lomod and the phone report for "no location".
@@ -86,3 +86,8 @@ export const ORIGINAL_SWAP_DELAY_MS = 3000;
 export const wantsOriginal = (item) => !!item
   && item.status === 'remote' && !!item.hash && item.mediaType !== 'video'
   && !item.isLivePhoto;
+
+export function detailPhotoCachePolicy(item, originalUri, cacheFullSizePhotos) {
+    const isFullSizePhoto = item.mediaType !== 'video' && (item.status !== 'remote' || !!originalUri);
+    return isFullSizePhoto && !cacheFullSizePhotos ? 'memory' : 'memory-disk';
+}

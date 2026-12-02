@@ -1,4 +1,5 @@
 import MediaService from '../services/MediaService';
+import { english } from '../i18n/messages';
 
 // Deletes photos from the server and returns the hashes (lowercase) it kept: refused, or all of
 // them when the request failed. Those photos are still in the backup, so their rows must stay.
@@ -13,5 +14,7 @@ export async function deleteRemoteKeepingFailures(remoteItems) {
   }
 }
 
-export const keptMessage = (count) =>
-  `${count} ${count === 1 ? 'photo' : 'photos'} could not be deleted from the Lomorage backup and ${count === 1 ? 'was' : 'were'} kept. Try again later.`;
+export const keptMessage = (count, t = english) => t(count === 1
+  ? '{{count}} photo could not be deleted from the Lomorage backup and was kept. Try again later.'
+  : '{{count}} photos could not be deleted from the Lomorage backup and were kept. Try again later.',
+{ count });

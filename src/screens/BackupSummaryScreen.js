@@ -1,3 +1,6 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
+import { english } from '../i18n/messages';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { ShieldCheck, ChevronLeft } from 'lucide-react-native';
@@ -18,12 +21,12 @@ const CANNOT_CHECK = new Set([UNSAFE_REASONS.SERVER_UNREACHABLE, UNSAFE_REASONS.
 // "2 your Lomorage computer couldn't accept (.avif) -- they stay on this phone. Updating the
 // computer's Lomorage may let them in." The kinds go in parentheses: naming them is the only
 // actionable part, and inlining them made the sentence unreadable.
-export function describeRefused(count, kinds) {
+export function describeRefused(count, kinds, t = english, locale = 'en-US') {
     const kindList = kinds?.length > 0 ? ` (${kinds.join(', ')})` : '';
-    const n = count.toLocaleString('en-US');
-    return count === 1
-        ? `1${kindList} your Lomorage computer couldn't accept — it stays on this phone. Updating the computer's Lomorage may let it in.`
-        : `${n}${kindList} your Lomorage computer couldn't accept — they stay on this phone. Updating the computer's Lomorage may let them in.`;
+    return t(count === 1
+        ? "{{count}}{{kinds}} your Lomorage computer couldn't accept — it stays on this phone. Updating the computer's Lomorage may let it in."
+        : "{{count}}{{kinds}} your Lomorage computer couldn't accept — they stay on this phone. Updating the computer's Lomorage may let them in.",
+    { count: count.toLocaleString(locale), kinds: kindList });
 }
 
 /**
@@ -32,6 +35,7 @@ export function describeRefused(count, kinds) {
  * and from Settings.
  */
 export default function BackupSummaryScreen({ navigation }) {
+    const { t, locale } = useLanguage();
     const [progress, setProgress] = useState(null); // { done, total } while checking
     const [result, setResult] = useState(null);
     const [unreachable, setUnreachable] = useState(false);
@@ -159,6 +163,7 @@ export default function BackupSummaryScreen({ navigation }) {
     }, [check]);
 
     const formatSize = (bytes) => formatBytesLog(bytes, { decimals: 1 });
+    const number = value => value.toLocaleString(locale);
 
     let body;
     if (progress) {
@@ -167,18 +172,18 @@ export default function BackupSummaryScreen({ navigation }) {
                 <ActivityIndicator size="large" color="#007AFF" />
                 <Text style={styles.progressText}>
                     {progress.total > 0
-                        ? `Checking with your Lomorage computer… ${progress.done.toLocaleString('en-US')} of ${progress.total.toLocaleString('en-US')}`
-                        : 'Checking with your Lomorage computer…'}
+                        ? t('Checking with your Lomorage computer… {{1}} of {{2}}', { 1: number(progress.done), 2: number(progress.total) })
+                        : t('Checking with your Lomorage computer…')}
                 </Text>
             </View>
         );
     } else if (unreachable) {
         body = (
             <View style={styles.centered}>
-                <Text style={styles.title}>{"Couldn't reach your Lomorage computer"}</Text>
-                <Text style={styles.detail}>{"Make sure it's on and this phone is on the same Wi-Fi, then try again. Nothing was changed."}</Text>
+                <Text style={styles.title}>{t('Couldn\'t reach your Lomorage computer')}</Text>
+                <Text style={styles.detail}>{t('Make sure it\'s on and this phone is on the same Wi-Fi, then try again. Nothing was changed.')}</Text>
                 <TouchableOpacity style={styles.primaryButton} onPress={check}>
-                    <Text style={styles.primaryButtonText}>Try Again</Text>
+                    <Text style={styles.primaryButtonText}>{t('Try Again')}</Text>
                 </TouchableOpacity>
             </View>
         );
@@ -191,6 +196,9 @@ export default function BackupSummaryScreen({ navigation }) {
         const allAtHomeLost = atHomeCount === 0 && result.safeCount === 0 && result.atHomeLost > 0;
         const allSafe = (result.safeCount > 0 || onlyAtHome) && result.unconfirmedCount === 0
             && result.notBackedUp === 0 && result.atHomeLost === 0;
+        const computer = result.computerName
+            ? t('your computer “{{1}}”', { 1: result.computerName })
+            : t('your Lomorage computer');
         body = (
             <View style={styles.centered}>
                 <View style={styles.iconCircle}>
@@ -198,75 +206,75 @@ export default function BackupSummaryScreen({ navigation }) {
                 </View>
                 <Text style={styles.title}>
                     {allAtHomeLost
-                        ? 'Your photos are missing from your computer'
+                        ? t('Your photos are missing from your computer')
                         : result.safeCount === 0 && !onlyAtHome
-                        ? 'Nothing is backed up yet'
-                        : allSafe ? 'Your photos are safe at home' : 'Most of your photos are safe at home'}
+                        ? t('Nothing is backed up yet')
+                        : allSafe ? t('Your photos are safe at home') : t('Most of your photos are safe at home')}
                 </Text>
                 {result.safeCount > 0 && (
                     <>
-                        <Text style={styles.bigNumber}>{describeCounts(result.safePhotos, result.safeVideos)}</Text>
+                        <Text style={styles.bigNumber}>{describeCounts(result.safePhotos, result.safeVideos, t, locale)}</Text>
                         <Text style={styles.detail}>
-                            {`${result.weakEvidence ? 'backed up to' : 'checked and safe on'} ${result.computerName ? `your computer “${result.computerName}”` : 'your Lomorage computer'}`}
+                            {t(result.weakEvidence ? 'backed up to {{1}}' : 'checked and safe on {{1}}', { 1: computer })}
                         </Text>
                         {result.lastBackupAt && (
-                            <Text style={styles.detail}>{`Last backup: ${describeWhen(result.lastBackupAt)}`}</Text>
+                            <Text style={styles.detail}>{t('Last backup: {{1}}', { 1: describeWhen(result.lastBackupAt, Date.now(), t, locale) })}</Text>
                         )}
                         {/* After freeing space only what is still here is checked above, which would read
                             as if that were everything: say what the computer holds in all. */}
                         {atHomeCount > result.safeCount && (
                             <Text style={styles.detail}>
-                                {`Your Lomorage computer holds ${describeCounts(result.atHomePhotos, result.atHomeVideos)} in all`}
+                                {t('Your Lomorage computer holds {{1}} in all', { 1: describeCounts(result.atHomePhotos, result.atHomeVideos, t, locale) })}
                             </Text>
                         )}
                         {result.safeBytes > 0 && (
                             <Text style={styles.freeable}>
-                                {result.sizeIsPartial ? 'At least ' : ''}{formatSize(result.safeBytes)} can be freed from this phone
+                                {t(result.sizeIsPartial ? 'At least {{size}} can be freed from this phone' : '{{size}} can be freed from this phone', { size: formatSize(result.safeBytes) })}
                             </Text>
                         )}
                     </>
                 )}
                 {onlyAtHome && (
                     <>
-                        <Text style={styles.bigNumber}>{describeCounts(result.atHomePhotos, result.atHomeVideos)}</Text>
+                        <Text style={styles.bigNumber}>{describeCounts(result.atHomePhotos, result.atHomeVideos, t, locale)}</Text>
                         <Text style={styles.detail}>
-                            {`checked and safe on ${result.computerName ? `your computer “${result.computerName}”` : 'your Lomorage computer'}`}
+                            {t('checked and safe on {{1}}', { 1: computer })}
                         </Text>
                         {result.lastBackupAt && (
-                            <Text style={styles.detail}>{`Last backup: ${describeWhen(result.lastBackupAt)}`}</Text>
+                            <Text style={styles.detail}>{t('Last backup: {{1}}', { 1: describeWhen(result.lastBackupAt, Date.now(), t, locale) })}</Text>
                         )}
-                        <Text style={styles.freeable}>Nothing left on this phone to free up</Text>
+                        <Text style={styles.freeable}>{t('Nothing left on this phone to free up')}</Text>
                     </>
                 )}
                 {originalsPath && (result.safeCount > 0 || onlyAtHome) && (
-                    <Text style={styles.detail}>{`Originals are kept on that computer in ${originalsPath}`}</Text>
+                    <Text style={styles.detail}>{t('Originals are kept on that computer in {{1}}', { 1: originalsPath })}</Text>
                 )}
                 {result.atHomeLost > 0 && (
                     <Text style={styles.note}>
                         {result.atHomeLost === 1
-                            ? '1 freed from this phone is no longer on your Lomorage computer.'
-                            : `${result.atHomeLost.toLocaleString('en-US')} freed from this phone are no longer on your Lomorage computer.`}
+                            ? t('1 freed from this phone is no longer on your Lomorage computer.')
+                            : t('{{1}} freed from this phone are no longer on your Lomorage computer.', { 1: number(result.atHomeLost) })}
                     </Text>
                 )}
                 {result.notBackedUp > 0 && (
                     <Text style={styles.note}>
-                        {result.notBackedUp.toLocaleString('en-US')} still to back up — they stay on this phone until then.
+                        {t('{{count}} still to back up — they stay on this phone until then.', { count: number(result.notBackedUp) })}
                     </Text>
                 )}
                 {result.skipped > 0 && (
                     <Text style={styles.note}>
-                        {`${result.skipped.toLocaleString('en-US')} in albums you don't back up — they stay on this phone.`}
+                        {t("{{1}} in albums you don't back up — they stay on this phone.", { 1: number(result.skipped) })}
                     </Text>
                 )}
                 {result.rejected > 0 && (
                     <>
-                        <Text style={styles.note}>{describeRefused(result.rejected, result.refusedKinds)}</Text>
+                        <Text style={styles.note}>{describeRefused(result.rejected, result.refusedKinds, t, locale)}</Text>
                         {/* Nothing re-offers a refused file on its own: the same file and the same
                             server fail the same way. This is how the user asks again once the
                             computer has been updated. */}
                         <TouchableOpacity style={styles.secondaryButton} onPress={retryRejected} disabled={retrying}>
                             <Text style={styles.secondaryButtonText}>
-                                {retrying ? 'Trying again…' : 'Try these again'}
+                                {retrying ? t('Trying again…') : t('Try these again')}
                             </Text>
                         </TouchableOpacity>
                     </>
@@ -274,32 +282,32 @@ export default function BackupSummaryScreen({ navigation }) {
                 {result.restoringCount > 0 && (
                     <Text style={styles.note}>
                         {result.restoringCount === 1
-                            ? "Restoring 1 to your computer — it had lost it. It stays on this phone until that's done."
-                            : `Restoring ${result.restoringCount.toLocaleString('en-US')} to your computer — it had lost them. They stay on this phone until that's done.`}
+                            ? t('Restoring 1 to your computer — it had lost it. It stays on this phone until that\'s done.')
+                            : t("Restoring {{1}} to your computer — it had lost them. They stay on this phone until that's done.", { 1: number(result.restoringCount) })}
                     </Text>
                 )}
                 {result.missingCount > 0 && (
                     <Text style={styles.note}>
                         {result.missingCount === 1
-                            ? '1 is missing from your Lomorage computer — it stays on this phone.'
-                            : `${result.missingCount.toLocaleString('en-US')} are missing from your Lomorage computer — they stay on this phone.`}
+                            ? t('1 is missing from your Lomorage computer — it stays on this phone.')
+                            : t('{{1}} are missing from your Lomorage computer — they stay on this phone.', { 1: number(result.missingCount) })}
                     </Text>
                 )}
                 {result.unconfirmedCount - result.restoringCount - result.missingCount > 0 && (
                     <Text style={styles.note}>
-                        {`${(result.unconfirmedCount - result.restoringCount - result.missingCount).toLocaleString('en-US')} couldn't be confirmed — they stay on this phone.`}
+                        {t("{{1}} couldn't be confirmed — they stay on this phone.", { 1: number(result.unconfirmedCount - result.restoringCount - result.missingCount) })}
                     </Text>
                 )}
                 {result.weakEvidence && (
-                    <Text style={styles.note}>{"Your Lomorage computer is running an older version; updating it lets us confirm each file."}</Text>
+                    <Text style={styles.note}>{t('Your Lomorage computer is running an older version; updating it lets us confirm each file.')}</Text>
                 )}
                 {result.safeCount > 0 && (
                     <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.replace('FreeUpSpace')}>
-                        <Text style={styles.primaryButtonText}>Free Up Space</Text>
+                        <Text style={styles.primaryButtonText}>{t('Free Up Space')}</Text>
                     </TouchableOpacity>
                 )}
                 <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.goBack()}>
-                    <Text style={styles.secondaryButtonText}>Done</Text>
+                    <Text style={styles.secondaryButtonText}>{t('Done')}</Text>
                 </TouchableOpacity>
             </View>
         );
@@ -309,10 +317,10 @@ export default function BackupSummaryScreen({ navigation }) {
         <View style={styles.container}>
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <ChevronLeft size={28} color="#007AFF" />
-                    <Text style={styles.backText}>Back</Text>
+                    <DirectionalIcon icon={ChevronLeft} size={28} color="#007AFF" />
+                    <Text style={styles.backText}>{t('Back')}</Text>
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Backup Status</Text>
+                <Text style={styles.headerTitle}>{t('Backup Status')}</Text>
             </View>
             {body}
         </View>

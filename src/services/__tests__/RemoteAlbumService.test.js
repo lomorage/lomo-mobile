@@ -82,6 +82,38 @@ describe('getAlbums', () => {
   });
 });
 
+describe('getFiledAssetHashes', () => {
+  test('reads all pages of nested user albums and excludes hidden photos without counting Favorites or People', async () => {
+    axios.get
+      .mockResolvedValueOnce({ data: { Albums: [
+        { ID: 1, Title: 'Work/Site A' },
+        { ID: 2, Title: 'Favorites' },
+        { ID: 3, Title: '/Favorites' },
+        { ID: 4, Title: '/Faces/Alice' },
+        { ID: 5, Title: '/Hidden' },
+      ] } })
+      .mockResolvedValueOnce({ data: [{ Hash: 'ABC' }] })
+      .mockResolvedValueOnce({ data: ['def'] })
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [{ Hash: 'hidden' }] })
+      .mockResolvedValueOnce({ data: [] });
+
+    expect(await RemoteAlbumService.getFiledAssetHashes()).toEqual(new Set(['abc', 'def', 'hidden']));
+    expect(axios.get.mock.calls.slice(1).map(([url, config]) => [url.split('/').at(-2), config.params.page]))
+      .toEqual([['1', 0], ['1', 1], ['1', 2], ['5', 0], ['5', 1]]);
+  });
+
+  test('rejects a partial result when a later page fails or repeats', async () => {
+    const albums = { data: [{ ID: 1, Title: 'Work' }] };
+    const firstPage = { data: [{ Hash: 'abc' }] };
+    axios.get.mockResolvedValueOnce(albums).mockResolvedValueOnce(firstPage).mockRejectedValueOnce(new Error('network down'));
+    await expect(RemoteAlbumService.getFiledAssetHashes()).rejects.toThrow('network down');
+
+    axios.get.mockResolvedValueOnce(albums).mockResolvedValueOnce(firstPage).mockResolvedValueOnce(firstPage);
+    await expect(RemoteAlbumService.getFiledAssetHashes()).rejects.toThrow('Could not finish reading album pages.');
+  });
+});
+
 describe('getAlbumAssets', () => {
   test('returns [] when albumId is missing', async () => {
     const result = await RemoteAlbumService.getAlbumAssets(null);

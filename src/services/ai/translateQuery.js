@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { createTranslator, DEFAULT_LOCALE } from '../../i18n/messages';
+import { SMART_TAGS } from '../../i18n/searchTags';
 
 // Local translation dictionary to bypass network requests for common search keywords
 export const LOCAL_TRANSLATION_DICT = {
@@ -33,16 +35,30 @@ export const LOCAL_TRANSLATION_DICT = {
 
 const CJK_PATTERN = /[一-龥]/;
 
+// Singular forms shown in the search placeholder. The selectable tags also
+// supply their localized labels while always querying CLIP with canonical terms.
+const CAT_EXAMPLES = {
+  ar: 'قط', de: 'Katze', es: 'gato', fr: 'chat', hi: 'बिल्ली', id: 'kucing',
+  it: 'gatto', ja: '猫', ko: '고양이', nl: 'kat', pl: 'kot', 'pt-BR': 'gato',
+  ru: 'кот', th: 'แมว', tr: 'kedi', vi: 'mèo', 'zh-Hans': '猫', 'zh-Hant': '貓',
+};
+
 export function containsChinese(text) {
   return CJK_PATTERN.test(text);
 }
 
-// Translates a Chinese search query to English so it can be matched against
-// CLIP embeddings (trained on English captions). Tries the local dictionary
-// first to avoid a network round-trip for common search terms, then falls
-// back to Google's translate endpoint. Non-Chinese input, and any failure to
-// translate, both return the original text unchanged.
-export async function translateToEnglish(text) {
+// Maps localized shortcuts to CLIP's English terms offline, then uses the
+// existing Chinese translation path for queries outside the built-in terms.
+export async function translateToEnglish(text, locale = DEFAULT_LOCALE) {
+  if (locale !== DEFAULT_LOCALE) {
+    const normalize = value => value.trim().normalize('NFC').toLocaleLowerCase(locale);
+    const query = normalize(text);
+    if (CAT_EXAMPLES[locale] && query === normalize(CAT_EXAMPLES[locale])) return 'cat';
+    const t = createTranslator(locale);
+    const tag = SMART_TAGS.find(({ label }) => normalize(t(label)) === query);
+    if (tag) return tag.query;
+  }
+
   if (!containsChinese(text)) return text;
 
   const cleanQuery = text.trim().toLowerCase();

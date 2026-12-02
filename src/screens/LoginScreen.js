@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -7,8 +9,10 @@ import { Eye, EyeOff, QrCode, ArrowLeft } from 'lucide-react-native';
 
 import { useAuth } from '../context/AuthContext';
 import { getRegisterDraft } from '../utils/registerDraft';
+import LanguagePicker from '../components/LanguagePicker';
 
 export default function LoginScreen({ navigation }) {
+    const { t } = useLanguage();
     const { login: contextLogin } = useAuth();
     const [mode, setMode] = useState('scan'); // 'scan' (start screen) | 'manual' (username + password)
     const [server, setServer] = useState('');
@@ -52,7 +56,7 @@ export default function LoginScreen({ navigation }) {
 
     const handleLogin = async () => {
         if (!server || !username || !password) {
-            Alert.alert('Error', 'Please fill in all fields');
+            Alert.alert(t('Error'), t('Please fill in all fields'));
             return;
         }
 
@@ -62,7 +66,7 @@ export default function LoginScreen({ navigation }) {
             // No need for navigation.replace('MainApp') because RootNavigator 
             // will automatically re-render and show the Home screen.
         } catch (error) {
-            Alert.alert('Login Failed', error.message);
+            Alert.alert(t('Login Failed'), t(error.message));
         } finally {
             setLoading(false);
         }
@@ -86,7 +90,7 @@ export default function LoginScreen({ navigation }) {
                     <View style={styles.headerContainer}>
                         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>Lomorage</Text>
                         <Text style={styles.subtitle}>
-                            {mode === 'scan' ? 'Back up your photos to your own computer' : 'Sign in to your private photo backup'}
+                            {mode === 'scan' ? t('Back up your photos to your own computer') : t('Sign in to your private photo backup')}
                         </Text>
                     </View>
 
@@ -95,51 +99,49 @@ export default function LoginScreen({ navigation }) {
                             <View style={styles.scanIconCircle}>
                                 <QrCode size={40} color="#007AFF" />
                             </View>
-                            <Text style={styles.scanHeroText}>
-                                First time? Install Lomorage on your computer, then set it up here. Your photos are saved on that computer.
-                            </Text>
+                            <Text style={styles.scanHeroText}>{t('First time? Install Lomorage on your computer, then set it up here. Your photos are saved on that computer.')}</Text>
 
                             <TouchableOpacity
                                 style={styles.button}
                                 onPress={() => navigation.navigate('Register')}
                             >
-                                <Text style={styles.buttonText}>Set up Lomorage</Text>
+                                <Text style={styles.buttonText}>{t('Set up Lomorage')}</Text>
                             </TouchableOpacity>
 
-                            <Text style={styles.setupHeading}>Already set up?</Text>
+                            <Text style={styles.setupHeading}>{t('Already set up?')}</Text>
                             <TouchableOpacity
                                 style={styles.secondaryButton}
                                 onPress={() => navigation.navigate('ScanLogin')}
                             >
-                                <Text style={styles.secondaryButtonText}>Scan a code (from your computer or a family member)</Text>
+                                <Text style={styles.secondaryButtonText}>{t('Scan a code (from your computer or a family member)')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 style={[styles.secondaryButton, { marginTop: 12 }]}
                                 onPress={() => setMode('manual')}
                             >
-                                <Text style={styles.secondaryButtonText}>Sign in with username and password</Text>
+                                <Text style={styles.secondaryButtonText}>{t('Sign in with username and password')}</Text>
                             </TouchableOpacity>
                         </View>
                     ) : (
                         <View style={styles.formContainer}>
                             <TouchableOpacity style={styles.backLink} onPress={() => setMode('scan')}>
-                                <ArrowLeft size={16} color="#718096" />
-                                <Text style={styles.backLinkText}>Back to other ways to start</Text>
+                                <DirectionalIcon icon={ArrowLeft} size={16} color="#718096" />
+                                <Text style={styles.backLinkText}>{t('Back to other ways to start')}</Text>
                             </TouchableOpacity>
 
                             <View style={styles.inputGroup}>
                                 <View style={styles.labelContainer}>
-                                    <Text style={styles.label}>Server Address</Text>
+                                    <Text style={styles.label}>{t('Server Address')}</Text>
                                     {isScanning ? (
                                         <View style={styles.scanningBadge}>
                                             <ActivityIndicator size="small" color="#007AFF" />
-                                            <Text style={styles.scanningText}>Scanning...</Text>
+                                            <Text style={styles.scanningText}>{t('Scanning...')}</Text>
                                         </View>
                                     ) : null}
                                 </View>
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="e.g., 192.168.1.100:8000"
+                                    placeholder={t('e.g., 192.168.1.100:8000')}
                                     placeholderTextColor="#999"
                                     value={server}
                                     onChangeText={setServer}
@@ -149,10 +151,10 @@ export default function LoginScreen({ navigation }) {
                             </View>
 
                             <View style={styles.inputGroup}>
-                                <Text style={styles.label}>Username</Text>
+                                <Text style={styles.label}>{t('Username')}</Text>
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="Enter username"
+                                    placeholder={t('Enter username')}
                                     placeholderTextColor="#999"
                                     value={username}
                                     onChangeText={setUsername}
@@ -162,11 +164,11 @@ export default function LoginScreen({ navigation }) {
                             </View>
 
                             <View style={styles.inputGroup}>
-                                <Text style={styles.label}>Password</Text>
+                                <Text style={styles.label}>{t('Password')}</Text>
                                 <View style={styles.passwordContainer}>
                                     <TextInput
                                         style={styles.passwordInput}
-                                        placeholder="Enter password"
+                                        placeholder={t('Enter password')}
                                         placeholderTextColor="#999"
                                         value={password}
                                         onChangeText={setPassword}
@@ -192,7 +194,7 @@ export default function LoginScreen({ navigation }) {
                                 {loading ? (
                                     <ActivityIndicator color="#fff" />
                                 ) : (
-                                    <Text style={styles.buttonText}>Log In</Text>
+                                    <Text style={styles.buttonText}>{t('Log In')}</Text>
                                 )}
                             </TouchableOpacity>
 
@@ -200,12 +202,12 @@ export default function LoginScreen({ navigation }) {
                                 style={styles.registerLink}
                                 onPress={() => navigation.navigate('Register')}
                             >
-                                <Text style={styles.registerText}>
-                                    Don&apos;t have an account? <Text style={styles.registerTextBold}>Create one</Text>
+                                <Text style={styles.registerText}>{t('Don\'t have an account?') + ' '}<Text style={styles.registerTextBold}>{t('Create one')}</Text>
                                 </Text>
                             </TouchableOpacity>
                         </View>
                     )}
+                    <LanguagePicker />
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>

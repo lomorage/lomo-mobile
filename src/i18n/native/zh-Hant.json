@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage 需要取用區域網路，以便尋找你的伺服器。",
+    "NSPhotoLibraryUsageDescription": "Lomorage 需要取用你的照片和影片，才能將它們備份到你自己的伺服器。",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage 需要權限才能將下載的照片儲存到你的照片圖庫。",
+    "NSCameraUsageDescription": "Lomorage 需要使用相機來掃描登入或設定 QR 碼。",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage 可使用位置資訊依拍攝地點整理照片，並支援背景備份。",
+    "NSLocationWhenInUseUsageDescription": "Lomorage 可使用位置資訊依拍攝地點整理照片。"
+  }
+}

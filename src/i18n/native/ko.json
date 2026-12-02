@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage은 로컬 네트워크에 액세스하여 서버를 찾을 수 있습니다.",
+    "NSPhotoLibraryUsageDescription": "사진과 동영상을 내 서버에 백업하려면 Lomorage에 접근 권한이 필요합니다.",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage은 사진 라이브러리에 다운로드 사진을 저장하는 권한을 필요로 합니다.",
+    "NSCameraUsageDescription": "로그인 또는 설정용 QR 코드를 스캔하려면 Lomorage에 카메라 접근 권한이 필요합니다.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage은 촬영 및 지원 배경 백업으로 사진을 구성하는 위치를 사용할 수 있습니다.",
+    "NSLocationWhenInUseUsageDescription": "Lomorage님이 촬영한 사진들을 구성할 수 있는 위치를 사용할 수 있습니다."
+  }
+}

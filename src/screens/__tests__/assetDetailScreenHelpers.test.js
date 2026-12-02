@@ -1,4 +1,15 @@
-import { wantsOriginal, getCacheKey } from '../assetDetailScreenHelpers';
+import { wantsOriginal, getCacheKey, detailPhotoCachePolicy } from '../assetDetailScreenHelpers';
+
+test('the full-size cache preference applies only to original photos', () => {
+    const remotePhoto = { status: 'remote', mediaType: 'photo' };
+    const syncedPhoto = { status: 'synced', mediaType: 'photo' };
+    const video = { status: 'remote', mediaType: 'video' };
+    expect(detailPhotoCachePolicy(remotePhoto, 'original', true)).toBe('memory-disk');
+    expect(detailPhotoCachePolicy(remotePhoto, 'original', false)).toBe('memory');
+    expect(detailPhotoCachePolicy(syncedPhoto, null, false)).toBe('memory');
+    expect(detailPhotoCachePolicy(remotePhoto, null, false)).toBe('memory-disk');
+    expect(detailPhotoCachePolicy(video, null, false)).toBe('memory-disk');
+});
 
 describe('getCacheKey', () => {
   test('uses the hash directly for a remote asset', () => {

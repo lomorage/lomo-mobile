@@ -1,5 +1,6 @@
 import 'react-native-gesture-handler';
 import Logger from './src/utils/logger';
+import { LanguageProvider } from './src/i18n/LanguageContext';
 Logger.init();
 // After the local log handler, so Crashlytics chains back to it.
 try {
@@ -50,7 +51,9 @@ export default function App() {
       }}
     >
       <StatusBar style="auto" />
-      <RootNavigator />
+      <LanguageProvider>
+        <RootNavigator />
+      </LanguageProvider>
     </View>
   );
 }

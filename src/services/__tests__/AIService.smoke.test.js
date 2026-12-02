@@ -105,7 +105,7 @@ const { recognizeText } = require('@infinitered/react-native-mlkit-text-recognit
 const { DeviceEventEmitter } = require('react-native');
 const axios = require('axios');
 
-import AIService from '../AIService';
+import AIService, { REMOTE_DOWNLOAD_STALL_MS } from '../AIService';
 
 function makeEmptyDb() {
   return {
@@ -315,7 +315,7 @@ describe('AIService.syncEmbeddings (smoke)', () => {
     jest.clearAllMocks();
     AIService.isSyncing = false;
     AIService._metadataWithoutIdServer = null;
-    AIService._metadataByIdUnsupportedServer = null;
+    AIService._metadataByIdUnavailable = null;
     AIService._remoteDownloadStall = null;
     AssetDBService.db = null;
     SecureStore.getItemAsync.mockResolvedValue(null);
@@ -500,7 +500,7 @@ describe('AIService.syncEmbeddings with rows that stay pending', () => {
     jest.clearAllMocks();
     AIService.isSyncing = false;
     AIService._metadataWithoutIdServer = null;
-    AIService._metadataByIdUnsupportedServer = null;
+    AIService._metadataByIdUnavailable = null;
     AIService._remoteDownloadStall = null;
     SecureStore.getItemAsync.mockResolvedValue(null);
     AuthService.getServerUrl.mockReturnValue('http://localhost:8000');
@@ -611,14 +611,17 @@ describe('AIService.syncEmbeddings remote download that makes no progress', () =
     jest.clearAllMocks();
     AIService.isSyncing = false;
     AIService._metadataWithoutIdServer = null;
-    AIService._metadataByIdUnsupportedServer = null;
+    AIService._metadataByIdUnavailable = null;
     AIService._remoteDownloadStall = null;
+    jest.spyOn(AIService, 'isIdleForAI').mockResolvedValue(true);
     SecureStore.getItemAsync.mockResolvedValue(null);
     AuthService.getServerUrl.mockReturnValue('http://localhost:8000');
     AuthService.getToken.mockReturnValue('test-token');
   });
 
-  test('is not run again (and shows no pill) right after a pass that settled nothing', async () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('automatic sync stays quiet after a pass that settled nothing, but forced sync retries', async () => {
     // Every request failing left the same rows pending, and each sync re-ran the whole pass,
     // re-showing "Syncing remote photo features (N/N)" without changing anything.
     axios.post.mockRejectedValue(new Error('timeout'));
@@ -628,9 +631,13 @@ describe('AIService.syncEmbeddings remote download that makes no progress', () =
 
     jest.clearAllMocks();
     AssetDBService.db = makeSyncMockDb({ downloadRows, filenames });
-    await AIService.syncEmbeddings(true);
+    await AIService.syncEmbeddings();
     expect(byIdCalls()).toHaveLength(0);
     expect(remotePills()).toHaveLength(0);
+
+    AssetDBService.db = makeSyncMockDb({ downloadRows, filenames });
+    await AIService.syncEmbeddings(true);
+    expect(byIdCalls()).toHaveLength(1);
   });
 
   test('runs again as soon as the pending rows change', async () => {
@@ -644,7 +651,7 @@ describe('AIService.syncEmbeddings remote download that makes no progress', () =
       downloadRows: [...downloadRows, { id: 'r3', hash: 'h3' }],
       filenames: { ...filenames, h3: '103.jpg' },
     });
-    await AIService.syncEmbeddings(true);
+    await AIService.syncEmbeddings();
     expect(byIdCalls()).toHaveLength(1);
   });
 
@@ -655,18 +662,23 @@ describe('AIService.syncEmbeddings remote download that makes no progress', () =
     expect(AIService._remoteDownloadStall).toBeNull();
   });
 
-  test('a server without /assets/metadata/byid is not asked again', async () => {
+  test('an unavailable endpoint is retried after the cooldown', async () => {
     const notFound = Object.assign(new Error('Request failed with status code 404'), { response: { status: 404 } });
     axios.post.mockRejectedValue(notFound);
     AssetDBService.db = makeSyncMockDb({ downloadRows, filenames });
     await AIService.syncEmbeddings(true);
     expect(byIdCalls()).toHaveLength(1);
-    expect(AIService._metadataByIdUnsupportedServer).toBe('http://localhost:8000');
+    expect(AIService._metadataByIdUnavailable.url).toBe('http://localhost:8000');
 
     jest.clearAllMocks();
     AIService._remoteDownloadStall = null;
     AssetDBService.db = makeSyncMockDb({ downloadRows, filenames });
-    await AIService.syncEmbeddings(true);
+    await AIService.syncEmbeddings();
     expect(byIdCalls()).toHaveLength(0);
+
+    AIService._metadataByIdUnavailable.at -= REMOTE_DOWNLOAD_STALL_MS;
+    AssetDBService.db = makeSyncMockDb({ downloadRows, filenames });
+    await AIService.syncEmbeddings();
+    expect(byIdCalls()).toHaveLength(1);
   });
 });

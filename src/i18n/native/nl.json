@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage heeft toegang nodig tot uw lokale netwerk om uw server te vinden.",
+    "NSPhotoLibraryUsageDescription": "Lomorage heeft toegang tot je foto’s en video’s nodig om ze op je eigen server te back-uppen.",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage heeft toestemming nodig om gedownloade foto's op te slaan in uw fotobibliotheek.",
+    "NSCameraUsageDescription": "Lomorage heeft toegang tot de camera nodig om een QR-code voor aanmelden of instellen te scannen.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage kan uw locatie gebruiken om foto's te organiseren door waar ze zijn genomen en achtergrond back-up ondersteunen.",
+    "NSLocationWhenInUseUsageDescription": "Lomorage kan gebruik maken van uw locatie om foto's te organiseren door waar ze zijn genomen."
+  }
+}

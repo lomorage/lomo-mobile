@@ -1476,8 +1476,11 @@ class AssetDBService {
 
   // Get safely backed up local videos for Large File Cleanup
   // Get all remote assets from SQLite database for rendering in the gallery
-  async getRemoteAssets() {
-    if (!this.db) return [];
+  async getRemoteAssets({ strict = false } = {}) {
+    if (!this.db) {
+      if (strict) throw new Error('Photo library database is unavailable.');
+      return [];
+    }
     try {
       const rows = await this.db.getAllAsync(
         `SELECT hash, filename, ${this._originalNameColumn()}, createTime, mediaType, isFavorite, localCachePath FROM MediaAsset WHERE isLocal = 0 ORDER BY createTime DESC`
@@ -1494,6 +1497,7 @@ class AssetDBService {
       }));
     } catch (error) {
       console.error('[AssetDBService] Failed to get remote assets:', error);
+      if (strict) throw error;
       return [];
     }
   }
