@@ -2,6 +2,10 @@ import axios from 'axios';
 import AuthService from './AuthService';
 import { LomoCollection } from '../models/LomoCollection';
 
+export function isUserAlbumTitle(title) {
+  return !!title && !title.startsWith('/') && title !== 'Favorites';
+}
+
 class RemoteAlbumService {
   /**
    * Retrieves all albums from the server as a flat list.
@@ -12,6 +16,7 @@ class RemoteAlbumService {
     const serverUrl = AuthService.getServerUrl();
     const token = AuthService.getToken();
     if (!serverUrl || !token) {
+      if (options.strict) throw new Error('Not signed in to a Lomorage server.');
       console.warn('[RemoteAlbumService] No server URL or token available for getAlbums');
       return [];
     }
@@ -22,9 +27,10 @@ class RemoteAlbumService {
         timeout: 10000,
         skipAutoProbe: true,
         priority: options.priority ?? 1,
-        groupId: options.groupId ?? 'Albums'
+        groupId: options.groupId ?? 'Albums',
+        signal: options.signal,
       });
-      let albumsData = [];
+      let albumsData;
       if (Array.isArray(response.data)) {
         albumsData = response.data;
       } else if (response.data?.Albums) {
@@ -33,13 +39,19 @@ class RemoteAlbumService {
         albumsData = response.data.albums;
       }
       
-      return albumsData.map((a, index) => ({
+      if (options.strict && (!Array.isArray(albumsData) || albumsData.some(a =>
+        !(a?.ID || a?.id) || typeof (a.Title || a.title || a.name || a.Name) !== 'string'
+      ))) {
+        throw new Error('Invalid album list returned by the server.');
+      }
+      return (albumsData || []).map((a, index) => ({
         id: a.ID || a.id || `album_${index}`,
         name: a.Title || a.title || a.name || a.Name || 'Unnamed Album',
         coverImage: a.CoverImage || a.coverImage || '',
         count: a.AssetsCount || a.assetsCount || a.count || a.Count || 0
       }));
     } catch (error) {
+      if (options.strict) throw error;
       if (axios.isCancel(error)) {
         console.log('[RemoteAlbumService] Fetching albums canceled');
       } else {
@@ -123,7 +135,7 @@ class RemoteAlbumService {
    * @param {string|number} albumId
    * @returns {Promise<Set<string>>}
    */
-  async getAllAlbumAssetHashes(albumId) {
+  async getAllAlbumAssetHashes(albumId, options = {}) {
     const serverUrl = AuthService.getServerUrl();
     const token = AuthService.getToken();
     if (!serverUrl || !token) throw new Error('Not signed in to a Lomorage server.');
@@ -131,22 +143,40 @@ class RemoteAlbumService {
     // lomod pages by a fixed size and answers an empty page past the end. The cap only guards
     // against a server that never does.
     for (let page = 0; page < 1000; page++) {
+      if (options.signal?.aborted) throw new Error('Album read canceled.');
       const response = await axios.get(`${serverUrl}/album/${albumId}/assets`, {
         params: { hash: 1, page },
         headers: { Authorization: `token=${token}` },
         skipAutoProbe: true,
         timeout: 15000,
         priority: 1,
-        groupId: 'PhoneAlbums'
+        groupId: options.groupId ?? 'PhoneAlbums',
+        signal: options.signal,
       });
+      if (options.strict && !Array.isArray(response.data)) throw new Error('Invalid album members returned by the server.');
       const data = Array.isArray(response.data) ? response.data : [];
-      if (data.length === 0) break;
+      if (data.length === 0) return hashes;
       const before = hashes.size;
       for (const item of data) {
-        const hash = typeof item === 'string' ? item : (item.Hash || item.hash);
+        const hash = typeof item === 'string' ? item : (item?.Hash || item?.hash);
+        if (options.strict && (typeof hash !== 'string' || !hash)) throw new Error('Missing asset hash in album.');
         if (hash) hashes.add(hash);
       }
-      if (hashes.size === before) break; // the same page again: stop rather than loop
+      if (hashes.size === before) break;
+    }
+    if (options.strict) throw new Error('Could not finish reading album pages.');
+    return hashes;
+  }
+
+  async getFiledAssetHashes({ signal } = {}) {
+    const groupId = 'UnfiledAlbum';
+    const albums = await this.getAlbums({ strict: true, groupId, signal });
+    const hashes = new Set();
+    for (const album of albums) {
+      // Hidden items stay out of the smart album regardless of their other memberships.
+      if (!isUserAlbumTitle(album.name) && album.name !== '/Hidden') continue;
+      const members = await this.getAllAlbumAssetHashes(album.id, { strict: true, groupId, signal });
+      for (const hash of members) hashes.add(hash.toLowerCase());
     }
     return hashes;
   }

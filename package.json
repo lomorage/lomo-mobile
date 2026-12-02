@@ -1,6 +1,6 @@
 {
   "name": "lomo-mobile",
-  "version": "1.0.162",
+  "version": "1.0.163",
   "main": "index.js",
   "scripts": {
     "start": "expo start",
@@ -58,6 +58,7 @@
     "expo-image-manipulator": "~14.0.8",
     "expo-image-picker": "~17.0.10",
     "expo-keep-awake": "~15.0.8",
+    "expo-localization": "~17.0.8",
     "expo-location": "~19.0.8",
     "expo-media-library": "~18.2.1",
     "expo-network": "~8.0.8",

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Dimensions, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, DeviceEventEmitter } from 'react-native';
 import { Image } from 'expo-image';
@@ -13,6 +14,7 @@ const { width } = Dimensions.get('window');
 const SPACING = 16;
 
 export default function AlbumsScreen() {
+    const { t } = useLanguage();
     const { liteMode } = useSettings();
     const [collection, setCollection] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -74,23 +76,23 @@ export default function AlbumsScreen() {
         const displayName = album.name.startsWith('unamed-') ? 'Unnamed' : album.name;
 
         Alert.alert(
-            'Album Options',
-            `What would you like to do with "${displayName}"?`,
+            t('Album Options'),
+            t('What would you like to do with "{{1}}"?', { 1: album.name.startsWith('unamed-') ? t('Unnamed') : displayName }),
             [
-                { text: 'Rename', onPress: () => setPromptState({ visible: true, action: 'rename', albumId: album.info.id, text: displayName === 'Unnamed' ? '' : displayName, fullPath: album.info.name }) },
-                { text: 'Delete', style: 'destructive', onPress: () => confirmDeleteAlbum(album, displayName) },
-                { text: 'Cancel', style: 'cancel' }
+                { text: t('Rename'), onPress: () => setPromptState({ visible: true, action: 'rename', albumId: album.info.id, text: displayName === 'Unnamed' ? '' : displayName, fullPath: album.info.name }) },
+                { text: t('Delete'), style: 'destructive', onPress: () => confirmDeleteAlbum(album, displayName) },
+                { text: t('Cancel'), style: 'cancel' }
             ]
         );
     };
 
     const confirmDeleteAlbum = (album, displayName) => {
         Alert.alert(
-            'Delete Album',
-            `Are you sure you want to delete "${displayName}"? This will not delete the photos inside.`,
+            t('Delete Album'),
+            t('Are you sure you want to delete "{{1}}"? This will not delete the photos inside.', { 1: displayName }),
             [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: async () => {
+                { text: t('Cancel'), style: 'cancel' },
+                { text: t('Delete'), style: 'destructive', onPress: async () => {
                     RemoteAlbumService.deleteAlbumFromTree(album.info.id);
                     DeviceEventEmitter.emit('albumDeleted', album.info.id);
                     await RemoteAlbumService.deleteAlbum(album.info.id);
@@ -135,6 +137,25 @@ export default function AlbumsScreen() {
     };
 
     const renderItem = ({ item }) => {
+        if (item.type === 'unfiled') {
+            return (
+                <TouchableOpacity
+                    style={styles.listRow}
+                    accessibilityRole="button"
+                    onPress={() => navigation.navigate('AlbumDetail', { unfiled: true })}
+                >
+                    <View style={styles.coverContainer}>
+                        <View style={styles.placeholderCover}>
+                            <ImageIcon color="#007AFF" size={28} strokeWidth={1.5} />
+                        </View>
+                    </View>
+                    <View style={styles.infoContainer}>
+                        <Text style={styles.titleText}>{t('Unfiled')}</Text>
+                        <Text style={styles.subtitleText}>{t('Backed-up items outside your albums')}</Text>
+                    </View>
+                </TouchableOpacity>
+            );
+        }
         if (item.type === 'smart-album') {
             return (
                 <TouchableOpacity
@@ -148,7 +169,7 @@ export default function AlbumsScreen() {
                     </View>
                     <View style={styles.infoContainer}>
                         <Text style={styles.titleText} numberOfLines={1}>{item.data.name}</Text>
-                        <Text style={styles.subtitleText}>Smart Album</Text>
+                        <Text style={styles.subtitleText}>{t('Smart Album')}</Text>
                     </View>
                 </TouchableOpacity>
             );
@@ -172,7 +193,7 @@ export default function AlbumsScreen() {
 
         let displayName = data.name;
         if (isFolder && data.name === 'Faces') {
-            displayName = 'People';
+            displayName = t('People');
         } else if (!isFolder && data.name && data.name.startsWith('unamed-')) {
             displayName = 'Unnamed';
         }
@@ -209,8 +230,10 @@ export default function AlbumsScreen() {
                     )}
                 </View>
                 <View style={styles.infoContainer}>
-                    <Text style={styles.titleText} numberOfLines={1}>{displayName}</Text>
-                    {count > 0 && <Text style={styles.subtitleText}>{count} items</Text>}
+                    <Text style={styles.titleText} numberOfLines={1}>
+                        {!isFolder && data.name?.startsWith('unamed-') ? t('Unnamed') : displayName}
+                    </Text>
+                    {count > 0 && <Text style={styles.subtitleText}>{t('{{count}} items', { count })}</Text>}
                 </View>
             </TouchableOpacity>
         );
@@ -218,24 +241,25 @@ export default function AlbumsScreen() {
 
     const rawItems = collection ? collection.getItems() : [];
     // Lite mode hides the AI-built entries: duplicate cleanup and People (the Faces folder).
-    const items = liteMode
+    const albumItems = liteMode
         ? rawItems.filter(item => !(item.type === 'folder' && item.data?.name === 'Faces'))
         : [
             {
                 key: 'smart-duplicates',
                 type: 'smart-album',
                 data: {
-                    name: 'Duplicates Cleanup',
+                    name: t('Duplicates Cleanup'),
                 }
             },
             ...rawItems
         ];
+    const items = [{ key: 'smart-unfiled', type: 'unfiled' }, ...albumItems];
 
     return (
         <View style={styles.container}>
             <View style={styles.header}>
                 <View style={styles.headerLeft} />
-                <Text style={styles.title}>Albums</Text>
+                <Text style={styles.title}>{t('Albums')}</Text>
                 <TouchableOpacity 
                     style={styles.headerRight} 
                     onPress={() => setPromptState({ visible: true, action: 'create', albumId: null, text: '' })}
@@ -243,7 +267,7 @@ export default function AlbumsScreen() {
                     <Plus color="#007AFF" size={24} />
                 </TouchableOpacity>
             </View>
-            {loading && items.length === 0 ? (
+            {loading && albumItems.length === 0 ? (
                 <View style={styles.centerContainer}>
                     <ActivityIndicator size="large" color="#007AFF" />
                 </View>
@@ -257,7 +281,7 @@ export default function AlbumsScreen() {
                     ListEmptyComponent={
                         <View style={styles.emptyContainer}>
                             <Folder color="#D1D1D6" size={60} strokeWidth={1.5} />
-                            <Text style={styles.emptyText}>No albums found</Text>
+                            <Text style={styles.emptyText}>{t('No albums found')}</Text>
                         </View>
                     }
                     refreshing={loading}
@@ -276,22 +300,22 @@ export default function AlbumsScreen() {
                     style={styles.modalOverlay}
                 >
                     <View style={styles.promptContainer}>
-                        <Text style={styles.promptTitle}>{promptState.action === 'create' ? 'New Album' : 'Rename Album'}</Text>
+                        <Text style={styles.promptTitle}>{promptState.action === 'create' ? t('New Album') : t('Rename Album')}</Text>
                         <TextInput
                             style={styles.promptInput}
                             value={promptState.text}
                             onChangeText={t => setPromptState(prev => ({ ...prev, text: t }))}
-                            placeholder="Album Name"
+                            placeholder={t('Album Name')}
                             autoFocus
                             returnKeyType="done"
                             onSubmitEditing={handlePromptSubmit}
                         />
                         <View style={styles.promptActions}>
                             <TouchableOpacity style={styles.promptBtn} onPress={() => setPromptState(prev => ({ ...prev, visible: false }))}>
-                                <Text style={styles.promptBtnCancel}>Cancel</Text>
+                                <Text style={styles.promptBtnCancel}>{t('Cancel')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.promptBtn} onPress={handlePromptSubmit}>
-                                <Text style={styles.promptBtnSubmit}>Save</Text>
+                                <Text style={styles.promptBtnSubmit}>{t('Save')}</Text>
                             </TouchableOpacity>
                         </View>
                     </View>

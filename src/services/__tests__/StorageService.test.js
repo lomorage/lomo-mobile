@@ -37,6 +37,36 @@ function useFiles(tree) {
 }
 const deleted = () => FileSystem.deleteAsync.mock.calls.map(([uri]) => uri);
 
+test('storage usage counts each cache entry in one category and excludes document storage', async () => {
+  const cacheEntries = {
+    image_manager_disk_cache: 100,
+    'com.hackemist.SDImageCache': 200,
+    lomo_view: 300,
+    ['a'.repeat(40)]: 40,
+    'video-cache': 120,
+    'live.mov': 80,
+    lomorage_chunks: 30,
+    'upload.raw': 20,
+    'photo cover.jpg': 10,
+    vanished: null,
+  };
+  const documentEntries = { lomo_favorites: 50, models: 500, SQLite: 700 };
+  FileSystem.readDirectoryAsync.mockResolvedValueOnce(Object.keys(cacheEntries));
+  FileSystem.getInfoAsync.mockImplementation(async uri => {
+    const name = decodeURIComponent(uri.replace(/\/$/, '').split('/').pop());
+    const size = uri.startsWith('file:///cache/') ? cacheEntries[name] : documentEntries[name];
+    return size == null ? { exists: false } : { exists: true, size };
+  });
+
+  expect(await StorageService.getUsage()).toEqual({
+    cache: 900,
+    cacheBreakdown: { images: 300, originals: 340, videos: 200, temporary: 50, other: 10 },
+    favorites: 50,
+    models: 500,
+    database: 700,
+  });
+});
+
 describe('pickEvictions', () => {
   const files = [
     { name: 'new', size: 300 * MB, mtimeMs: 3 },
@@ -117,6 +147,27 @@ describe('StorageService.prune', () => {
     SecureStore.getItemAsync.mockResolvedValue('250');
     await StorageService.setCacheLimitMb(250);
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith('lomo_cache_limit_mb', '250');
+    expect(deleted()).toEqual(['file:///cache/a.mov']);
+  });
+
+  test('a lower limit is applied even if a prune has already read the old limit', async () => {
+    useFiles({ 'file:///cache/': { 'a.mov': { size: 300 * MB, ageMs: HOUR } } });
+    const readDirectory = FileSystem.readDirectoryAsync.getMockImplementation();
+    let finishListing;
+    const listingStarted = new Promise(started => {
+      FileSystem.readDirectoryAsync.mockImplementationOnce(() => new Promise(resolve => {
+        finishListing = () => resolve(readDirectory('file:///cache/'));
+        started();
+      }));
+    });
+
+    const ongoing = StorageService.prune();
+    await listingStarted;
+    SecureStore.getItemAsync.mockResolvedValue('250');
+    const update = StorageService.setCacheLimitMb(250);
+    finishListing();
+    await Promise.all([ongoing, update]);
+
     expect(deleted()).toEqual(['file:///cache/a.mov']);
   });
 });

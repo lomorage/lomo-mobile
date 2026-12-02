@@ -1,3 +1,5 @@
+import { useLanguage } from '../i18n/LanguageContext';
+import { getLocaleDirection } from '../i18n/messages';
 import React, { useState, useEffect, useRef } from 'react';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
@@ -33,6 +35,7 @@ const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MainTabNavigator() {
+    const { t } = useLanguage();
     return (
         <Tab.Navigator
             detachInactiveScreens={false}
@@ -64,6 +67,8 @@ function MainTabNavigator() {
                 name="Photos" 
                 component={HomeScreen} 
                 options={{
+                    tabBarLabel: t('Photos'),
+                    tabBarAccessibilityLabel: t('Photos'),
                     tabBarIcon: ({ color, size }) => <ImageIcon color={color} size={24} strokeWidth={2.5} />,
                     headerShown: false // HomeScreen has its own header
                 }}
@@ -72,6 +77,8 @@ function MainTabNavigator() {
                 name="Albums" 
                 component={AlbumsScreen} 
                 options={{
+                    tabBarLabel: t('Albums'),
+                    tabBarAccessibilityLabel: t('Albums'),
                     tabBarIcon: ({ color, size }) => <Folder color={color} size={24} strokeWidth={2.5} />,
                     headerShown: false
                 }}
@@ -89,20 +96,21 @@ const LAST_INITIAL_LINK_KEY = 'lomorage_last_initial_link';
 let initialLinkHandled = false;
 
 function useSetupLinks(navigationRef, enabled, isAuthenticated) {
+    const { t } = useLanguage();
     const pending = useRef(null);
     const isAuthenticatedRef = useRef(isAuthenticated);
     isAuthenticatedRef.current = isAuthenticated;
 
     const show = (action) => {
         if (action.type === 'signed-in') {
-            Alert.alert('Already signed in', 'To set up a different server, sign out in Settings first, then scan its code again.');
+            Alert.alert(t('Already signed in'), t('To set up a different server, sign out in Settings first, then scan its code again.'));
             return;
         }
         const { server, serverName } = action.result;
         const label = serverName ? `${serverName} (${server})` : server;
-        Alert.alert('Connect to this server?', `This will start account setup on ${label}.`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Continue', onPress: () => navigationRef.navigate('Register', { server, serverName }) },
+        Alert.alert(t('Connect to this server?'), t('This will start account setup on {{1}}.', { 1: label }), [
+            { text: t('Cancel'), style: 'cancel' },
+            { text: t('Continue'), onPress: () => navigationRef.navigate('Register', { server, serverName }) },
         ]);
     };
 
@@ -142,6 +150,7 @@ function useSetupLinks(navigationRef, enabled, isAuthenticated) {
 }
 
 function Navigation() {
+    const { locale } = useLanguage();
     const { isAuthenticated, isLoading } = useAuth();
     const navigationRef = useNavigationContainerRef();
     const onNavigationReady = useSetupLinks(navigationRef, !isLoading, isAuthenticated);
@@ -155,7 +164,7 @@ function Navigation() {
     }
 
     return (
-        <NavigationContainer ref={navigationRef} onReady={onNavigationReady}>
+        <NavigationContainer ref={navigationRef} onReady={onNavigationReady} direction={getLocaleDirection(locale)}>
             <Stack.Navigator
                 screenOptions={{
                     headerStyle: {
@@ -268,12 +277,16 @@ function KeepScreenOnWhileCharging() {
 }
 
 export default function RootNavigator() {
+    const { locale } = useLanguage();
     return (
         <SafeAreaProvider>
             <AuthProvider>
                 <SettingsProvider>
                     <KeepScreenOnWhileCharging />
-                    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }} edges={['top', 'bottom']}>
+                    <SafeAreaView
+                        style={{ flex: 1, backgroundColor: '#fff', direction: getLocaleDirection(locale) }}
+                        edges={['top', 'bottom']}
+                    >
                         <StatusBar barStyle="dark-content" />
                         <Navigation />
                     </SafeAreaView>

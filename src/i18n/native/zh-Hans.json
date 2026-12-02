@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage 需要访问本地网络，以便查找你的服务器。",
+    "NSPhotoLibraryUsageDescription": "Lomorage 需要访问你的照片和视频，才能将它们备份到你自己的服务器。",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage 需要权限才能将下载的照片保存到你的照片库。",
+    "NSCameraUsageDescription": "Lomorage 需要使用相机来扫描登录或设置二维码。",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage 可使用位置信息按拍摄地点整理照片，并支持后台备份。",
+    "NSLocationWhenInUseUsageDescription": "Lomorage 可使用位置信息按拍摄地点整理照片。"
+  }
+}

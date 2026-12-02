@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
 import AuthService from '../services/AuthService';
@@ -13,6 +15,7 @@ import { getRegisterDraft, setRegisterDraft, clearRegisterDraft } from '../utils
 export const SERVER_LOOKUP_DEBOUNCE_MS = 600;
 
 export default function RegisterScreen({ navigation, route }) {
+    const { t } = useLanguage();
     const { register: contextRegister } = useAuth();
     const fromSettings = route?.params?.fromSettings || false;
     const scannedServer = route?.params?.server || null;
@@ -120,23 +123,23 @@ export default function RegisterScreen({ navigation, route }) {
 
     const handleRegister = async () => {
         if (!server || !username || !password || !selectedDisk) {
-            Alert.alert('Error', 'Please fill in all fields and select a storage disk');
+            Alert.alert(t('Error'), t('Please fill in all fields and select a storage disk'));
             return;
         }
 
         const usernameRegex = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
         if (!usernameRegex.test(username)) {
-            Alert.alert('Error', 'Username must start with a letter and contain only letters, numbers, hyphens, or underscores.');
+            Alert.alert(t('Error'), t('Username must start with a letter and contain only letters, numbers, hyphens, or underscores.'));
             return;
         }
 
         if (password !== confirmPassword) {
-            Alert.alert('Error', 'Passwords do not match');
+            Alert.alert(t('Error'), t('Passwords do not match'));
             return;
         }
 
         if (password.length < 6) {
-            Alert.alert('Error', 'Password must be at least 6 characters');
+            Alert.alert(t('Error'), t('Password must be at least 6 characters'));
             return;
         }
 
@@ -150,7 +153,7 @@ export default function RegisterScreen({ navigation, route }) {
                 // goes away; without this the new user lands there with nothing saying it worked.
                 // Worded as "signed in" because registering a name that already exists with the
                 // same password also ends here, and then nothing was created.
-                Alert.alert('Signed in', `You're signed in as ${username.trim()}. Next, allow access to your photos so Lomorage can back them up.`);
+                Alert.alert(t('Signed in'), t('You\'re signed in as {{1}}. Next, allow access to your photos so Lomorage can back them up.', { 1: username.trim() }));
             }
             if (fromSettings) {
                 // Offer a QR code so the account holder can hand their device to the
@@ -165,7 +168,11 @@ export default function RegisterScreen({ navigation, route }) {
             }
             // If !fromSettings, contextRegister sets isAuthenticated=true and RootNavigator will swap stacks.
         } catch (error) {
-            Alert.alert('Registration Failed', error.message);
+            const prefix = "Couldn't create the account: ";
+            const message = error.message?.startsWith(prefix)
+                ? t("Couldn't create the account: {{detail}}", { detail: error.message.slice(prefix.length) })
+                : t(error.message);
+            Alert.alert(t('Registration Failed'), message);
         } finally {
             setLoading(false);
         }
@@ -195,24 +202,24 @@ export default function RegisterScreen({ navigation, route }) {
             >
                 <View style={styles.header}>
                     <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        <ArrowLeft size={24} color="#1A202C" />
+                        <DirectionalIcon icon={ArrowLeft} size={24} color="#1A202C" />
                     </TouchableOpacity>
-                    <Text style={styles.title}>Create Account</Text>
-                    <Text style={styles.subtitle}>Set up your private photo vault</Text>
+                    <Text style={styles.title}>{t('Create Account')}</Text>
+                    <Text style={styles.subtitle}>{t('Set up your private photo vault')}</Text>
                 </View>
 
                 <View style={styles.formContainer}>
                     {/* Server Selection */}
                     <View style={styles.inputGroup}>
                         <View style={styles.labelRow}>
-                            <Text style={styles.label}>Server Address</Text>
+                            <Text style={styles.label}>{t('Server Address')}</Text>
                             {isScanning && (
                                 <ActivityIndicator size="small" color="#007AFF" />
                             )}
                         </View>
                         <TextInput
                             style={styles.input}
-                            placeholder="e.g., 192.168.1.100:8000"
+                            placeholder={t('e.g., 192.168.1.100:8000')}
                             value={server}
                             onChangeText={handleServerChange}
                             autoCapitalize="none"
@@ -222,16 +229,14 @@ export default function RegisterScreen({ navigation, route }) {
                             onPress={() => navigation.navigate('ScanLogin')}
                         >
                             <QrCode size={16} color="#007AFF" />
-                            <Text style={styles.scanSetupText}>Scan the setup code from your server&apos;s web page</Text>
+                            <Text style={styles.scanSetupText}>{t('Scan the setup code from your server\'s web page')}</Text>
                         </TouchableOpacity>
                     </View>
 
                     {/* Disk Selection */}
                     <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Storage Location</Text>
-                        <Text style={styles.hint}>
-                            The drive on your computer where your photos will be saved, in a folder named after your username (Photos › master, sorted by year). The one with the most free space is picked for you.
-                        </Text>
+                        <Text style={styles.label}>{t('Storage Location')}</Text>
+                        <Text style={styles.hint}>{t('The drive on your computer where your photos will be saved, in a folder named after your username (Photos › master, sorted by year). The one with the most free space is picked for you.')}</Text>
                         {fetchingDisks ? (
                             <ActivityIndicator style={{marginVertical: 10}} color="#007AFF" />
                         ) : disks.length > 0 ? (
@@ -254,7 +259,7 @@ export default function RegisterScreen({ navigation, route }) {
                                                 {disk.name}
                                             </Text>
                                             <Text style={styles.diskSpace}>
-                                                {formatBytes(disk.freeSize)} free of {formatBytes(disk.totalSize)}
+                                                {t('{{free}} free of {{total}}', { free: formatBytes(disk.freeSize), total: formatBytes(disk.totalSize) })}
                                             </Text>
                                         </View>
                                         {selectedDisk === disk.name && (
@@ -264,16 +269,16 @@ export default function RegisterScreen({ navigation, route }) {
                                 ))}
                             </View>
                         ) : (
-                            <Text style={styles.emptyText}>No disks found. Scan or enter server address.</Text>
+                            <Text style={styles.emptyText}>{t('No disks found. Scan or enter server address.')}</Text>
                         )}
                     </View>
 
                     {/* Credentials */}
                     <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Username</Text>
+                        <Text style={styles.label}>{t('Username')}</Text>
                         <TextInput
                             style={styles.input}
-                            placeholder="Choose a username"
+                            placeholder={t('Choose a username')}
                             value={username}
                             onChangeText={setUsername}
                             autoCapitalize="none"
@@ -281,11 +286,11 @@ export default function RegisterScreen({ navigation, route }) {
                     </View>
 
                     <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Password</Text>
+                        <Text style={styles.label}>{t('Password')}</Text>
                         <View style={styles.passwordContainer}>
                             <TextInput
                                 style={styles.passwordInput}
-                                placeholder="Min 6 characters"
+                                placeholder={t('Min 6 characters')}
                                 value={password}
                                 onChangeText={setPassword}
                                 secureTextEntry={!showPassword}
@@ -300,15 +305,15 @@ export default function RegisterScreen({ navigation, route }) {
                     </View>
 
                     <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Confirm Password</Text>
+                        <Text style={styles.label}>{t('Confirm Password')}</Text>
                         <TextInput
                             style={styles.input}
-                            placeholder="Repeat password"
+                            placeholder={t('Repeat password')}
                             value={confirmPassword}
                             onChangeText={setConfirmPassword}
                             secureTextEntry={!showPassword}
                         />
-                        <Text style={[styles.hint, { marginTop: 6 }]}>Lomorage doesn&apos;t ask for an email address, so choose a password you will remember.</Text>
+                        <Text style={[styles.hint, { marginTop: 6 }]}>{t('Lomorage doesn\'t ask for an email address, so choose a password you will remember.')}</Text>
                     </View>
 
                     <TouchableOpacity 
@@ -316,7 +321,7 @@ export default function RegisterScreen({ navigation, route }) {
                         onPress={handleRegister}
                         disabled={loading}
                     >
-                        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Register & Log In</Text>}
+                        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('Register & Log In')}</Text>}
                     </TouchableOpacity>
                 </View>
             </ScrollView>
@@ -325,8 +330,8 @@ export default function RegisterScreen({ navigation, route }) {
         <PairingQRModal
             visible={!!pairingPayload}
             payload={pairingPayload}
-            title="Account created"
-            subtitle={`Hand your phone to ${username || 'them'} and have them open Lomorage → Scan to Sign In.`}
+            title={t('Account created')}
+            subtitle={t('Hand your phone to {{1}} and have them open Lomorage → Scan to Sign In.', { 1: username || t('them') })}
             onDone={() => {
                 setPairingPayload(null);
                 navigation.goBack();

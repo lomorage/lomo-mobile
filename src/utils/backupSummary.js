@@ -1,6 +1,8 @@
 // Turns AssetDBService.getBackupSummaryRows() into the numbers Free Up Space and the
 // "photos are safe" summary show. Live photos count as photos (their mediaType is 'photo').
 
+import { english } from '../i18n/messages';
+
 const emptyGroup = () => ({ total: 0, backedUp: 0, bytes: 0, unknownSize: 0, excluded: 0, rejected: 0 });
 
 export function summarizeBackup(rows) {
@@ -37,14 +39,15 @@ export function summarizeBackup(rows) {
   };
 }
 
-const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
 // "3 photos and 2 videos", "1 photo", "2 videos", "nothing"
-export function describeCounts(photoCount, videoCount) {
-  const parts = [];
-  if (photoCount > 0) parts.push(plural(photoCount, 'photo'));
-  if (videoCount > 0) parts.push(plural(videoCount, 'video'));
-  return parts.length > 0 ? parts.join(' and ') : 'nothing';
+export function describeCounts(photoCount, videoCount, t = english, locale = 'en-US') {
+  const photos = photoCount > 0
+    ? t(photoCount === 1 ? '{{count}} photo' : '{{count}} photos', { count: photoCount.toLocaleString(locale) })
+    : null;
+  const videos = videoCount > 0
+    ? t(videoCount === 1 ? '{{count}} video' : '{{count}} videos', { count: videoCount.toLocaleString(locale) })
+    : null;
+  return photos && videos ? t('{{photos}} and {{videos}}', { photos, videos }) : photos || videos || t('nothing');
 }
 
 export function countByMediaType(items) {
@@ -82,14 +85,14 @@ export function summarizeVerification(items, { safe, unsafe, weakEvidence }) {
 }
 
 // "today at 12:22", "yesterday at 9:05", "Oct 3 at 18:40" (or a full date in another year).
-export function describeWhen(time, now = Date.now()) {
+export function describeWhen(time, now = Date.now(), t = english, locale = 'en-US') {
   const date = new Date(time);
-  const clock = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const clock = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOfDay(new Date(now)) - startOfDay(date)) / 86400000);
-  if (days === 0) return `today at ${clock}`;
-  if (days === 1) return `yesterday at ${clock}`;
+  if (days === 0) return t('today at {{time}}', { time: clock });
+  if (days === 1) return t('yesterday at {{time}}', { time: clock });
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  const day = date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
-  return `${day} at ${clock}`;
+  const day = date.toLocaleDateString(locale, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return t('{{date}} at {{time}}', { date: day, time: clock });
 }

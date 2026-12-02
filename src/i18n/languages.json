@@ -1,0 +1,21 @@
+[
+  { "value": "en", "label": "English" },
+  { "value": "zh-Hans", "label": "简体中文" },
+  { "value": "zh-Hant", "label": "繁體中文" },
+  { "value": "ja", "label": "日本語" },
+  { "value": "ko", "label": "한국어" },
+  { "value": "es", "label": "Español" },
+  { "value": "fr", "label": "Français" },
+  { "value": "de", "label": "Deutsch" },
+  { "value": "pt-BR", "label": "Português (Brasil)" },
+  { "value": "it", "label": "Italiano" },
+  { "value": "nl", "label": "Nederlands" },
+  { "value": "pl", "label": "Polski" },
+  { "value": "ru", "label": "Русский" },
+  { "value": "tr", "label": "Türkçe" },
+  { "value": "ar", "label": "العربية", "direction": "rtl" },
+  { "value": "hi", "label": "हिन्दी" },
+  { "value": "id", "label": "Bahasa Indonesia" },
+  { "value": "th", "label": "ไทย" },
+  { "value": "vi", "label": "Tiếng Việt" }
+]

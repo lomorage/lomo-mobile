@@ -13,6 +13,7 @@ async function startModelDownload(liteMode) {
 }
 
 export const KEEP_SCREEN_ON_KEY = 'lomorage_keep_screen_on_charging';
+const CACHE_FULL_SIZE_PHOTOS_KEY = 'lomorage_cache_full_size_photos';
 
 const SettingsContext = createContext({});
 
@@ -39,6 +40,7 @@ export function SettingsProvider({ children }) {
     const [iosBackgroundKeepAlive, setIosBackgroundKeepAlive] = useState(false);
     // Off by default: a screen left on for hours is the user's call.
     const [keepScreenOnWhileCharging, setKeepScreenOnWhileCharging] = useState(false);
+    const [cacheFullSizePhotos, setCacheFullSizePhotos] = useState(true);
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
@@ -139,6 +141,7 @@ export function SettingsProvider({ children }) {
                 setIosBackgroundKeepAlive(savedIosKeepAlive === 'true');
             }
             setKeepScreenOnWhileCharging((await SecureStore.getItemAsync(KEEP_SCREEN_ON_KEY)) === 'true');
+            setCacheFullSizePhotos((await SecureStore.getItemAsync(CACHE_FULL_SIZE_PHOTOS_KEY)) !== 'false');
         } catch (error) {
             console.error('Failed to load settings', error);
         } finally {
@@ -422,6 +425,11 @@ export function SettingsProvider({ children }) {
         return replaceExcludedAlbums(next);
     };
 
+    const updateCacheFullSizePhotos = async (enabled) => {
+        await SecureStore.setItemAsync(CACHE_FULL_SIZE_PHOTOS_KEY, String(enabled));
+        setCacheFullSizePhotos(enabled);
+    };
+
     return (
         <SettingsContext.Provider value={{
             debugMode,
@@ -464,6 +472,8 @@ export function SettingsProvider({ children }) {
             updateIosBackgroundKeepAlive,
             keepScreenOnWhileCharging,
             toggleKeepScreenOnWhileCharging,
+            cacheFullSizePhotos,
+            updateCacheFullSizePhotos,
             isLoading
         }}>
             {children}

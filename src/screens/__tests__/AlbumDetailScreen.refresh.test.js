@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 
+jest.mock('../../i18n/LanguageContext', () => ({ useLanguage: () => ({ t: message => message }) }));
 
 jest.mock('expo-image', () => {
   const React = require('react');
@@ -33,16 +34,18 @@ jest.mock('lucide-react-native', () => {
 
 const mockNavigation = { navigate: jest.fn(), goBack: jest.fn(), canGoBack: jest.fn(() => true) };
 let mockRouteParams = { albumId: '1', albumName: 'alice', fullPath: '/Faces/alice' };
+let mockFocused = true;
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
   useRoute: () => ({ params: mockRouteParams }),
-  useFocusEffect: (cb) => { require('react').useEffect(() => { const cleanup = cb(); return cleanup; }, []); },
+  useFocusEffect: (cb) => { require('react').useEffect(() => mockFocused ? cb() : undefined, [mockFocused]); },
 }));
 
 jest.mock('../../services/RemoteAlbumService', () => ({
   __esModule: true,
   default: {
     getAlbumAssets: jest.fn().mockResolvedValue(['hash1']),
+    getFiledAssetHashes: jest.fn(),
     _findAlbumInTree: jest.fn(),
     updateAlbumCover: jest.fn(),
   },
@@ -55,7 +58,10 @@ let mockSession = 1;
 jest.mock('../../services/NetworkQueue', () => ({ __esModule: true, default: { cancelGroup: jest.fn() } }));
 jest.mock('../../services/AssetDBService', () => ({
   __esModule: true,
-  default: { getAssetsByHashes: jest.fn().mockResolvedValue([{ hash: 'hash1', id: '1', mediaType: 'photo' }]) },
+  default: {
+    getAssetsByHashes: jest.fn().mockResolvedValue([{ hash: 'hash1', id: '1', mediaType: 'photo' }]),
+    getRemoteAssets: jest.fn(),
+  },
 }));
 jest.mock('../../store/GalleryStore', () => ({ __esModule: true, default: { setAssets: jest.fn() } }));
 jest.mock('../../services/MediaService', () => ({
@@ -75,6 +81,32 @@ async function flush() {
     for (let i = 0; i < 5; i++) await Promise.resolve();
   });
 }
+
+test('Unfiled lists only unmatched backed-up items and rechecks them on return', async () => {
+  const db = require('../../services/AssetDBService').default;
+  const gallery = require('../../store/GalleryStore').default;
+  const previousParams = mockRouteParams;
+  mockRouteParams = { unfiled: true };
+  db.getRemoteAssets.mockResolvedValue([
+    { id: 'remote-aa', hash: 'AA', creationTime: 2 },
+    { id: 'remote-bb', hash: 'bb', creationTime: 1 },
+  ]);
+  RemoteAlbumService.getFiledAssetHashes.mockResolvedValueOnce(new Set(['aa'])).mockResolvedValueOnce(new Set(['aa', 'bb']));
+  let tree;
+  try {
+    await act(async () => { tree = renderer.create(<AlbumDetailScreen />); });
+    expect(gallery.setAssets).toHaveBeenLastCalledWith([expect.objectContaining({ hash: 'bb' })], 'unfiled');
+    mockFocused = false;
+    await act(async () => { tree.update(<AlbumDetailScreen />); });
+    mockFocused = true;
+    await act(async () => { tree.update(<AlbumDetailScreen />); });
+    expect(gallery.setAssets).toHaveBeenLastCalledWith([], 'unfiled');
+  } finally {
+    if (tree) act(() => tree.unmount());
+    mockRouteParams = previousParams;
+    mockFocused = true;
+  }
+});
 
 describe('AlbumDetailScreen - rows updated elsewhere', () => {
   const AssetDBService = require('../../services/AssetDBService').default;

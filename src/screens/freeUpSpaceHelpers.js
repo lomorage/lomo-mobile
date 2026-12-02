@@ -1,5 +1,6 @@
 import { UNSAFE_REASONS } from '../services/BackupSafetyService';
 import { countByMediaType, describeCounts } from '../utils/backupSummary';
+import { english } from '../i18n/messages';
 
 // A verification older than this is redone before deleting (the computer may have changed).
 export const VERIFY_MAX_AGE_MS = 5 * 60 * 1000;
@@ -22,7 +23,7 @@ const REASON_TEXT = {
  * Turns a BackupSafetyService result into the confirmation text and the ids that
  * may actually be deleted. Items that failed verification are kept on the phone.
  */
-export function buildDeleteConfirmation({ safe, unsafe, weakEvidence }, items, formatSize) {
+export function buildDeleteConfirmation({ safe, unsafe, weakEvidence }, items, formatSize, t = english, locale = 'en-US') {
     const safeSet = new Set(safe);
     const safeBytes = items
         .filter(item => safeSet.has(item.id))
@@ -33,20 +34,34 @@ export function buildDeleteConfirmation({ safe, unsafe, weakEvidence }, items, f
         countsByReason[reason] = (countsByReason[reason] || 0) + 1;
     });
     const keptLines = Object.entries(countsByReason)
-        .map(([reason, count]) => `• ${count} ${REASON_TEXT[reason] || reason}`);
+        .map(([reason, count]) => t('• {{count}} {{reason}}', {
+            count: count.toLocaleString(locale),
+            reason: t(REASON_TEXT[reason] || reason),
+        }));
 
     const lines = [];
     if (safe.length > 0) {
         const one = safe.length === 1;
         const { photos, videos } = countByMediaType(items.filter(item => safeSet.has(item.id)));
-        const where = weakEvidence ? 'backed up to' : 'confirmed safe on';
-        lines.push(`${describeCounts(photos, videos)} ${one ? 'is' : 'are'} ${where} your Lomorage computer. Deleting ${one ? 'it' : 'them'} from this phone will free up ${formatSize(safeBytes)}.`);
+        const backedUp = weakEvidence
+            ? one ? '{{items}} is backed up to your Lomorage computer.' : '{{items}} are backed up to your Lomorage computer.'
+            : one ? '{{items}} is confirmed safe on your Lomorage computer.' : '{{items}} are confirmed safe on your Lomorage computer.';
+        const space = one
+            ? 'Deleting it from this phone will free up {{size}}.'
+            : 'Deleting them from this phone will free up {{size}}.';
+        lines.push(t('{{status}} {{space}}', {
+            status: t(backedUp, { items: describeCounts(photos, videos, t, locale) }),
+            space: t(space, { size: formatSize(safeBytes) }),
+        }));
         if (weakEvidence) {
-            lines.push("Your Lomorage computer is running an older version, so we couldn't confirm the files themselves are intact. Updating it is recommended.");
+            lines.push(t("Your Lomorage computer is running an older version, so we couldn't confirm the files themselves are intact. Updating it is recommended."));
         }
     }
     if (keptLines.length > 0) {
-        lines.push(`${unsafe.length} will stay on this phone:\n${keptLines.join('\n')}`);
+        lines.push(t('{{count}} will stay on this phone:\n{{reasons}}', {
+            count: unsafe.length.toLocaleString(locale),
+            reasons: keptLines.join('\n'),
+        }));
     }
 
     return { message: lines.join('\n\n'), deletable: safe };

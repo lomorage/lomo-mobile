@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
@@ -6,6 +8,7 @@ import { PAIRING_QR_TYPE } from '../constants/pairing';
 import PairingQRModal from '../components/PairingQRModal';
 
 export default function ShowSignInCodeScreen({ navigation }) {
+    const { t } = useLanguage();
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -37,20 +40,18 @@ export default function ShowSignInCodeScreen({ navigation }) {
             >
                 <View style={styles.header}>
                     <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        <ArrowLeft size={24} color="#1A202C" />
+                        <DirectionalIcon icon={ArrowLeft} size={24} color="#1A202C" />
                     </TouchableOpacity>
-                    <Text style={styles.title}>Show Sign-In Code</Text>
-                    <Text style={styles.subtitle}>
-                        Re-generate a family member&apos;s QR code any time — nothing is saved on this screen, it&apos;s built fresh from what you type in below.
-                    </Text>
+                    <Text style={styles.title}>{t('Show Sign-In Code')}</Text>
+                    <Text style={styles.subtitle}>{t('Re-generate a family member\'s QR code any time — nothing is saved on this screen, it\'s built fresh from what you type in below.')}</Text>
                 </View>
 
                 <View style={styles.formContainer}>
                     <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Their Username</Text>
+                        <Text style={styles.label}>{t('Their Username')}</Text>
                         <TextInput
                             style={styles.input}
-                            placeholder="Enter their username"
+                            placeholder={t('Enter their username')}
                             value={username}
                             onChangeText={setUsername}
                             autoCapitalize="none"
@@ -59,11 +60,11 @@ export default function ShowSignInCodeScreen({ navigation }) {
                     </View>
 
                     <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Their Password</Text>
+                        <Text style={styles.label}>{t('Their Password')}</Text>
                         <View style={styles.passwordContainer}>
                             <TextInput
                                 style={styles.passwordInput}
-                                placeholder="Enter their password"
+                                placeholder={t('Enter their password')}
                                 value={password}
                                 onChangeText={setPassword}
                                 secureTextEntry={!showPassword}
@@ -82,7 +83,7 @@ export default function ShowSignInCodeScreen({ navigation }) {
                         onPress={handleShowQR}
                         disabled={!canSubmit}
                     >
-                        <Text style={styles.buttonText}>Show QR Code</Text>
+                        <Text style={styles.buttonText}>{t('Show QR Code')}</Text>
                     </TouchableOpacity>
                 </View>
             </ScrollView>
@@ -90,7 +91,7 @@ export default function ShowSignInCodeScreen({ navigation }) {
             <PairingQRModal
                 visible={!!pairingPayload}
                 payload={pairingPayload}
-                subtitle={`Hand your phone to ${username || 'them'} and have them open Lomorage → Scan to Sign In.`}
+                subtitle={t('Hand your phone to {{1}} and have them open Lomorage → Scan to Sign In.', { 1: username || t('them') })}
                 onDone={() => setPairingPayload(null)}
             />
         </KeyboardAvoidingView>

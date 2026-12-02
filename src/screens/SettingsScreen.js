@@ -1,3 +1,6 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
+import LanguagePicker from '../components/LanguagePicker';
 import React from 'react';
 import { StyleSheet, View, ScrollView, Text, Switch, TouchableOpacity, Alert, ActivityIndicator, Platform, Modal, TextInput, DeviceEventEmitter, FlatList, Dimensions, Pressable, Animated } from 'react-native';
 import { ChevronLeft, Trash2, RefreshCcw, Server, ChevronRight, Globe, ShieldCheck } from 'lucide-react-native';
@@ -29,9 +32,11 @@ const aiHasPendingWork = (detailed) => {
     return onDevice.analyzed < onDevice.total || sync.uploaded < sync.uploadCandidates || sync.remoteDone < sync.remoteTotal;
 };
 
-const aiEtaText = (etaSeconds) => {
+const aiEtaText = (etaSeconds, t) => {
     if (etaSeconds == null || etaSeconds <= 0) return null;
-    return etaSeconds < 60 ? `~${etaSeconds}s left` : `~${Math.round(etaSeconds / 60)} min left`;
+    return etaSeconds < 60
+        ? t('~{{1}}s left', { 1: etaSeconds })
+        : t('~{{1}} min left', { 1: Math.round(etaSeconds / 60) });
 };
 
 // Local/content/ph:// asset thumbnails can occasionally fail to resolve (permission
@@ -50,8 +55,9 @@ const LiveThumb = ({ uri, style, placeholderStyle }) => {
 // Shown only while a specific asset is actively being analyzed; falls back to the
 // plain progress row the rest of the time (idle, or between-asset gaps).
 const AiLiveCard = ({ status, styles }) => {
+    const { t, locale } = useLanguage();
     const { currentAssetUri, currentStepLabel, current, total, rate, etaSeconds, recentFinds } = status;
-    const etaText = aiEtaText(etaSeconds);
+    const etaText = aiEtaText(etaSeconds, t);
     const topFind = recentFinds && recentFinds.length > 0 ? recentFinds[0] : null;
 
     return (
@@ -63,15 +69,15 @@ const AiLiveCard = ({ status, styles }) => {
                 <View style={[styles.scanCorner, styles.scanCornerBL]} />
                 <View style={[styles.scanCorner, styles.scanCornerBR]} />
                 <View style={styles.liveSpotCaption}>
-                    <Text style={styles.liveAction} numberOfLines={1}>{currentStepLabel || '🖼 Analyzing photo…'}</Text>
+                    <Text style={styles.liveAction} numberOfLines={1}>{t(currentStepLabel || '🖼 Analyzing photo…')}</Text>
                 </View>
             </View>
             <View style={styles.statBarBg}>
                 <View style={[styles.statBarFill, { width: `${aiPct(current, total)}%` }]} />
             </View>
             <View style={styles.liveMetaRow}>
-                <Text style={styles.liveMetaText}>{(current || 0).toLocaleString()} / {(total || 0).toLocaleString()}</Text>
-                <Text style={styles.liveMetaText}>{rate > 0 ? `${rate} photos/sec${etaText ? ` · ${etaText}` : ''}` : 'Starting…'}</Text>
+                <Text style={styles.liveMetaText}>{(current || 0).toLocaleString(locale)} / {(total || 0).toLocaleString(locale)}</Text>
+                <Text style={styles.liveMetaText}>{rate > 0 ? t('{{1}} photos/sec{{2}}', { 1: rate, 2: etaText ? ` · ${etaText}` : '' }) : t('Starting…')}</Text>
             </View>
             {recentFinds && recentFinds.length > 0 && (
                 <>
@@ -136,6 +142,7 @@ const SimpleVideoPlayer = ({ uri, isActive }) => {
 };
 
 export default function SettingsScreen({ navigation, route }) {
+    const { t } = useLanguage();
     const { 
         debugMode, 
         toggleDebugMode, 
@@ -207,7 +214,7 @@ export default function SettingsScreen({ navigation, route }) {
         if (versionTaps.current >= 7) {
             setDeveloperOptions(true);
             SecureStore.setItemAsync(DEVELOPER_OPTIONS_KEY, 'true').catch(() => {});
-            Alert.alert('Developer options', 'Developer options are now shown in Settings.');
+            Alert.alert(t('Developer options'), t('Developer options are now shown in Settings.'));
         }
     };
 
@@ -274,18 +281,20 @@ export default function SettingsScreen({ navigation, route }) {
 
     // One-time migration prompt for installs that ran under the old
     // dry-run-by-default behavior: face clustering now ships for real.
+    const migrationPromptShown = React.useRef(false);
     React.useEffect(() => {
-        if (!faceDryRunMigrationNeeded) return;
+        if (!faceDryRunMigrationNeeded || migrationPromptShown.current) return;
+        migrationPromptShown.current = true;
         Alert.alert(
-            'Face clustering is now on',
-            'Face albums used to be simulated only (nothing was saved). Face clustering now runs for real — want to index your photo library into face albums on the server?',
+            t('Face clustering is now on'),
+            t('Face albums used to be simulated only (nothing was saved). Face clustering now runs for real — want to index your photo library into face albums on the server?'),
             [
-                { text: 'Keep dry run', style: 'cancel', onPress: () => resolveFaceDryRunMigration(false) },
-                { text: 'Index my library', onPress: () => resolveFaceDryRunMigration(true) },
+                { text: t('Keep dry run'), style: 'cancel', onPress: () => resolveFaceDryRunMigration(false) },
+                { text: t('Index my library'), onPress: () => resolveFaceDryRunMigration(true) },
             ],
             { cancelable: false }
         );
-    }, [faceDryRunMigrationNeeded]);
+    }, [faceDryRunMigrationNeeded, resolveFaceDryRunMigration, t]);
 
     React.useEffect(() => {
         loadStats();
@@ -337,7 +346,7 @@ export default function SettingsScreen({ navigation, route }) {
                 const sortedAlbums = albums.sort((a, b) => b.assetCount - a.assetCount);
                 setAlbumsList(sortedAlbums);
             } else {
-                Alert.alert("Permission Required", "Please grant photo library access to use selective backup.");
+                Alert.alert(t('Permission Required'), t('Please grant photo library access to use selective backup.'));
             }
         } catch (error) {
             console.error("Failed to load albums", error);
@@ -435,17 +444,17 @@ export default function SettingsScreen({ navigation, route }) {
                 setRemoteUrl(AuthService.getRemoteUrl());
                 setServerName(AuthService.getServerName());
                 setIsReachable(true);
-                Alert.alert("Server Found ✓", `Connected to:\n${newUrl}`);
+                Alert.alert(t('Server Found ✓'), t('Connected to:\n{{1}}', { 1: newUrl }));
             } else {
                 setIsReachable(false);
                 Alert.alert(
-                    "Server Not Found",
-                    "No Lomorage server was found on your local network.\n\nMake sure:\n• Your server is running\n• Your phone is on the same Wi-Fi"
+                    t('Server Not Found'),
+                    t('No Lomorage server was found on your local network.\n\nMake sure:\n• Your server is running\n• Your phone is on the same Wi-Fi')
                 );
             }
         } catch (e) {
             setIsReachable(false);
-            Alert.alert("Error", "Failed to probe network.");
+            Alert.alert(t('Error'), t('Failed to probe network.'));
         }
         setIsScanning(false);
     };
@@ -457,7 +466,7 @@ export default function SettingsScreen({ navigation, route }) {
             
             const atsCheck = AuthService.checkIOSATS(url);
             if (!atsCheck.valid) {
-                Alert.alert("iOS Security Restriction", atsCheck.message);
+                Alert.alert(t('iOS Security Restriction'), t(atsCheck.message));
                 return;
             }
         }
@@ -477,10 +486,10 @@ export default function SettingsScreen({ navigation, route }) {
             const token = await AuthService.getToken();
             const result = await Logger.exportLogs(serverUrl, token);
             if (result.success && !result.serverLogIncluded) {
-                Alert.alert("Partial Success", "Client logs exported, but server logs could not be downloaded.");
+                Alert.alert(t('Partial Success'), t('Client logs exported, but server logs could not be downloaded.'));
             }
         } catch (error) {
-            Alert.alert("Export Failed", "Could not package and export logs: " + error.message);
+            Alert.alert(t('Export Failed'), t('Could not package and export logs:') + ' ' + error.message);
         } finally {
             setIsExportingLogs(false);
         }
@@ -490,18 +499,19 @@ export default function SettingsScreen({ navigation, route }) {
         <View style={styles.container}>
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.iconButton}>
-                    <ChevronLeft color="#000" size={28} />
+                    <DirectionalIcon icon={ChevronLeft} color="#000" size={28} />
                 </TouchableOpacity>
-                <Text style={styles.title}>Settings</Text>
+                <Text style={styles.title}>{t('Settings')}</Text>
                 <View style={{ width: 44 }} />
             </View>
 
             <ScrollView ref={scrollViewRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }}>
+            <LanguagePicker showLabel />
             <View style={styles.section}>
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Lite Mode</Text>
-                        <Text style={styles.settingDescription}>Just back up, free up space and view your photos. Turns off search, people, map and duplicate cleanup.</Text>
+                        <Text style={styles.settingLabel}>{t('Lite Mode')}</Text>
+                        <Text style={styles.settingDescription}>{t('Just back up, free up space and view your photos. Turns off search, people, map and duplicate cleanup.')}</Text>
                     </View>
                     <Switch
                         value={liteMode}
@@ -513,12 +523,12 @@ export default function SettingsScreen({ navigation, route }) {
             </View>
 
             <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Backup Strategy</Text>
+                <Text style={styles.sectionTitle}>{t('Backup Strategy')}</Text>
                 
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Auto-Backup</Text>
-                        <Text style={styles.settingDescription}>Automatically back up new photos and videos to your Lomorage computer.</Text>
+                        <Text style={styles.settingLabel}>{t('Auto-Backup')}</Text>
+                        <Text style={styles.settingDescription}>{t('Automatically back up new photos and videos to your Lomorage computer.')}</Text>
                     </View>
                     <Switch
                         value={autoBackupEnabled}
@@ -530,8 +540,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                 <View style={[styles.settingRow, { opacity: autoBackupEnabled ? 1 : 0.5 }]}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Wi-Fi Only</Text>
-                        <Text style={styles.settingDescription}>Pause auto-backup when on cellular data to save mobile bandwidth.</Text>
+                        <Text style={styles.settingLabel}>{t('Wi-Fi Only')}</Text>
+                        <Text style={styles.settingDescription}>{t('Pause auto-backup when on cellular data to save mobile bandwidth.')}</Text>
                     </View>
                     <Switch
                         value={wifiOnlyBackup}
@@ -544,8 +554,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                 <View style={[styles.settingRow, { opacity: autoBackupEnabled ? 1 : 0.5 }]}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Charging Only</Text>
-                        <Text style={styles.settingDescription}>Upload only when the device is connected to a power source.</Text>
+                        <Text style={styles.settingLabel}>{t('Charging Only')}</Text>
+                        <Text style={styles.settingDescription}>{t('Upload only when the device is connected to a power source.')}</Text>
                     </View>
                     <Switch
                         value={chargingOnlyBackup}
@@ -558,8 +568,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                 <View style={[styles.settingRow, { opacity: autoBackupEnabled ? 1 : 0.5 }]}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Late-Night Backup (2 AM - 5 AM)</Text>
-                        <Text style={styles.settingDescription}>Defer auto-uploads to late hours to save daytime network bandwidth and CPU.</Text>
+                        <Text style={styles.settingLabel}>{t('Late-Night Backup (2 AM - 5 AM)')}</Text>
+                        <Text style={styles.settingDescription}>{t('Defer auto-uploads to late hours to save daytime network bandwidth and CPU.')}</Text>
                     </View>
                     <Switch
                         value={nightBackupOnly}
@@ -579,14 +589,14 @@ export default function SettingsScreen({ navigation, route }) {
                     }}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Selective Backup (Folders)</Text>
-                        <Text style={styles.settingDescription}>Choose which albums to back up. Search, then turn a whole group on or off.</Text>
+                        <Text style={styles.settingLabel}>{t('Selective Backup (Folders)')}</Text>
+                        <Text style={styles.settingDescription}>{t('Choose which albums to back up. Search, then turn a whole group on or off.')}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         {excludedAlbums?.length > 0 && (
-                            <Text style={{ color: '#888', marginRight: 8 }}>{excludedAlbums.length} Excluded</Text>
+                            <Text style={{ color: '#888', marginRight: 8 }}>{excludedAlbums.length}{' ' + t('Excluded')}</Text>
                         )}
-                        <ChevronRight color="#888" size={20} />
+                        <DirectionalIcon icon={ChevronRight} color="#888" size={20} />
                     </View>
                 </TouchableOpacity>
 
@@ -595,10 +605,10 @@ export default function SettingsScreen({ navigation, route }) {
                     onPress={() => navigation.navigate('BackupSummary')}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Backup Status</Text>
-                        <Text style={styles.settingDescription}>Check that your photos are safe on your Lomorage computer.</Text>
+                        <Text style={styles.settingLabel}>{t('Backup Status')}</Text>
+                        <Text style={styles.settingDescription}>{t('Check that your photos are safe on your Lomorage computer.')}</Text>
                     </View>
-                    <ChevronRight color="#888" size={20} />
+                    <DirectionalIcon icon={ChevronRight} color="#888" size={20} />
                 </TouchableOpacity>
 
                 <TouchableOpacity 
@@ -606,10 +616,10 @@ export default function SettingsScreen({ navigation, route }) {
                     onPress={() => navigation.navigate('FreeUpSpace')}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Free Up Space</Text>
-                        <Text style={styles.settingDescription}>Remove photos and videos from this phone that are safely backed up.</Text>
+                        <Text style={styles.settingLabel}>{t('Free Up Space')}</Text>
+                        <Text style={styles.settingDescription}>{t('Remove photos and videos from this phone that are safely backed up.')}</Text>
                     </View>
-                    <ChevronRight color="#888" size={20} />
+                    <DirectionalIcon icon={ChevronRight} color="#888" size={20} />
                 </TouchableOpacity>
 
                 {Platform.OS === 'android' && (
@@ -617,16 +627,16 @@ export default function SettingsScreen({ navigation, route }) {
                         style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8 }]}
                         onPress={() => {
                             Alert.alert(
-                                "Battery Optimization",
-                                "To ensure background backup runs reliably when your phone is asleep, please set Lomorage's battery usage to 'Unrestricted' in the system settings.",
+                                t('Battery Optimization'),
+                                t('To ensure background backup runs reliably when your phone is asleep, please set Lomorage\'s battery usage to \'Unrestricted\' in the system settings.'),
                                 [
-                                    { text: "Cancel", style: "cancel" },
+                                    { text: t('Cancel'), style: "cancel" },
                                     { 
-                                        text: "Open Settings", 
+                                        text: t('Open Settings'),
                                         onPress: () => {
                                             const { Linking } = require('react-native');
                                             Linking.openSettings().catch(() => {
-                                                Alert.alert("Error", "Could not open system settings automatically.");
+                                                Alert.alert(t('Error'), t('Could not open system settings automatically.'));
                                             });
                                         }
                                     }
@@ -635,22 +645,18 @@ export default function SettingsScreen({ navigation, route }) {
                         }}
                     >
                         <View style={styles.settingTextContainer}>
-                            <Text style={styles.settingLabel}>Ignore Battery Optimizations</Text>
-                            <Text style={styles.settingDescription}>
-                                Recommended. Lets backups keep running when your phone is locked or asleep.
-                            </Text>
+                            <Text style={styles.settingLabel}>{t('Ignore Battery Optimizations')}</Text>
+                            <Text style={styles.settingDescription}>{t('Recommended. Lets backups keep running when your phone is locked or asleep.')}</Text>
                         </View>
-                        <ChevronRight color="#007AFF" size={20} />
+                        <DirectionalIcon icon={ChevronRight} color="#007AFF" size={20} />
                     </TouchableOpacity>
                 )}
 
                 {Platform.OS === 'ios' && (
                     <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8 }]}>
                         <View style={styles.settingTextContainer}>
-                            <Text style={styles.settingLabel}>Keep-Alive in Background</Text>
-                            <Text style={styles.settingDescription}>
-                                Prevent iOS from suspending the app by playing a silent audio track during background sync.
-                            </Text>
+                            <Text style={styles.settingLabel}>{t('Keep-Alive in Background')}</Text>
+                            <Text style={styles.settingDescription}>{t('Prevent iOS from suspending the app by playing a silent audio track during background sync.')}</Text>
                         </View>
                         <Switch
                             value={iosBackgroundKeepAlive}
@@ -663,10 +669,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                 <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8 }]}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Keep Screen On While Charging</Text>
-                        <Text style={styles.settingDescription}>
-                            While Lomorage is open and your phone is charging, the screen stays on so backup and photo analysis keep going at full speed.
-                        </Text>
+                        <Text style={styles.settingLabel}>{t('Keep Screen On While Charging')}</Text>
+                        <Text style={styles.settingDescription}>{t('While Lomorage is open and your phone is charging, the screen stays on so backup and photo analysis keep going at full speed.')}</Text>
                     </View>
                     <Switch
                         value={!!keepScreenOnWhileCharging}
@@ -693,19 +697,17 @@ export default function SettingsScreen({ navigation, route }) {
                     },
                 ]}
             >
-                <Text style={styles.sectionTitle}>AI & Search Settings</Text>
+                <Text style={styles.sectionTitle}>{t('AI & Search Settings')}</Text>
 
                 <View style={styles.privacyNote}>
                     <ShieldCheck size={16} color="#2E7D5B" />
-                    <Text style={styles.privacyNoteText}>
-                        Photo recognition runs on this phone, and any syncing only ever talks to your own server — never a third-party cloud.
-                    </Text>
+                    <Text style={styles.privacyNoteText}>{t('Photo recognition runs on this phone, and any syncing only ever talks to your own server — never a third-party cloud.')}</Text>
                 </View>
 
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Local AI Features</Text>
-                        <Text style={styles.settingDescription}>Finds text and faces in your photos, and spots duplicates — entirely on this phone.</Text>
+                        <Text style={styles.settingLabel}>{t('Local AI Features')}</Text>
+                        <Text style={styles.settingDescription}>{t('Finds text and faces in your photos, and spots duplicates — entirely on this phone.')}</Text>
                     </View>
                     <Switch
                         value={aiEnabled}
@@ -720,8 +722,8 @@ export default function SettingsScreen({ navigation, route }) {
                         <AiModelsRow style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]} />
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Wi-Fi Only</Text>
-                                <Text style={styles.settingDescription}>Only runs in the background on Wi-Fi, to save your mobile data.</Text>
+                                <Text style={styles.settingLabel}>{t('Wi-Fi Only')}</Text>
+                                <Text style={styles.settingDescription}>{t('Only runs in the background on Wi-Fi, to save your mobile data.')}</Text>
                             </View>
                             <Switch
                                 value={aiWifiOnly}
@@ -733,8 +735,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Charging Only</Text>
-                                <Text style={styles.settingDescription}>Only runs in the background while charging, to save battery.</Text>
+                                <Text style={styles.settingLabel}>{t('Charging Only')}</Text>
+                                <Text style={styles.settingDescription}>{t('Only runs in the background while charging, to save battery.')}</Text>
                             </View>
                             <Switch
                                 value={aiChargingOnly}
@@ -746,8 +748,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Sync Remote AI Features</Text>
-                                <Text style={styles.settingDescription}>Extends search and face grouping to photos stored only on your server.</Text>
+                                <Text style={styles.settingLabel}>{t('Sync Remote AI Features')}</Text>
+                                <Text style={styles.settingDescription}>{t('Extends search and face grouping to photos stored only on your server.')}</Text>
                             </View>
                             <Switch
                                 value={remoteAIProcessingEnabled}
@@ -758,13 +760,13 @@ export default function SettingsScreen({ navigation, route }) {
                         </View>
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8, flexDirection: 'column', alignItems: 'stretch' }]}>
-                            <Text style={styles.statGroupHeader}>On this device</Text>
+                            <Text style={styles.statGroupHeader}>{t('On this device')}</Text>
                             {aiStatus.isProcessing && aiStatus.currentAssetUri ? (
                                 <AiLiveCard status={aiStatus} styles={styles} />
                             ) : (
                                 <View style={styles.statRow}>
                                     <View style={styles.statRowHeader}>
-                                        <Text style={styles.statRowLabel}>🧠 Analyzing photos</Text>
+                                        <Text style={styles.statRowLabel}>{t('🧠 Analyzing photos')}</Text>
                                         <Text style={styles.statRowValue}>
                                             {aiDetailedStatus ? `${aiDetailedStatus.onDevice.analyzed.toLocaleString()} / ${aiDetailedStatus.onDevice.total.toLocaleString()}` : '—'}
                                         </Text>
@@ -777,17 +779,17 @@ export default function SettingsScreen({ navigation, route }) {
 
                             {aiDetailedStatus && (
                                 <TouchableOpacity onPress={() => setShowAiBreakdown(v => !v)} style={styles.discloseRow}>
-                                    <Text style={styles.discloseText}>{showAiBreakdown ? 'Hide breakdown  ⌃' : 'Show breakdown  ⌄'}</Text>
+                                    <Text style={styles.discloseText}>{showAiBreakdown ? t('Hide breakdown  ⌃') : t('Show breakdown  ⌄')}</Text>
                                 </TouchableOpacity>
                             )}
 
                             {showAiBreakdown && aiDetailedStatus && (
                                 <View>
                                     {[
-                                        ['🖼 Semantic search', aiDetailedStatus.onDevice.semantic],
-                                        ['🔤 Text in photos', aiDetailedStatus.onDevice.text],
-                                        ['🙂 Face recognition', aiDetailedStatus.onDevice.faces],
-                                        ['🧬 Duplicate detection', aiDetailedStatus.onDevice.duplicates],
+                                        [t('🖼 Semantic search'), aiDetailedStatus.onDevice.semantic],
+                                        [t('🔤 Text in photos'), aiDetailedStatus.onDevice.text],
+                                        [t('🙂 Face recognition'), aiDetailedStatus.onDevice.faces],
+                                        [t('🧬 Duplicate detection'), aiDetailedStatus.onDevice.duplicates],
                                     ].map(([label, done]) => (
                                         <View key={label} style={styles.subStatRow}>
                                             <View style={styles.statRowHeader}>
@@ -804,14 +806,14 @@ export default function SettingsScreen({ navigation, route }) {
 
                             {aiBlockReason && aiHasPendingWork(aiDetailedStatus) && (
                                 <View style={styles.calloutBox}>
-                                    <Text style={styles.calloutText}>⏸ On-device analysis is paused. {aiBlockReason}</Text>
+                                    <Text style={styles.calloutText}>{t('⏸ On-device analysis is paused.') + ' '}{aiBlockReason}</Text>
                                 </View>
                             )}
 
-                            <Text style={[styles.statGroupHeader, { marginTop: 14 }]}>Syncing with your server</Text>
+                            <Text style={[styles.statGroupHeader, { marginTop: 14 }]}>{t('Syncing with your server')}</Text>
                             <View style={styles.statRow}>
                                 <View style={styles.statRowHeader}>
-                                    <Text style={styles.statRowLabel}>↑ Sending analysis to server</Text>
+                                    <Text style={styles.statRowLabel}>{t('↑ Sending analysis to server')}</Text>
                                     <Text style={styles.statRowValue}>
                                         {aiDetailedStatus ? `${aiDetailedStatus.sync.uploaded.toLocaleString()} / ${aiDetailedStatus.sync.uploadCandidates.toLocaleString()}` : '—'}
                                     </Text>
@@ -822,7 +824,7 @@ export default function SettingsScreen({ navigation, route }) {
                             </View>
                             <View style={styles.statRow}>
                                 <View style={styles.statRowHeader}>
-                                    <Text style={styles.statRowLabel}>☁️ Analyzing photos not on this device</Text>
+                                    <Text style={styles.statRowLabel}>{t('☁️ Analyzing photos not on this device')}</Text>
                                     <Text style={styles.statRowValue}>
                                         {aiDetailedStatus ? `${aiDetailedStatus.sync.remoteDone.toLocaleString()} / ${aiDetailedStatus.sync.remoteTotal.toLocaleString()}` : '—'}
                                     </Text>
@@ -834,14 +836,14 @@ export default function SettingsScreen({ navigation, route }) {
 
                             {aiHasPendingWork(aiDetailedStatus) && !aiBlockReason && (
                                 <View style={styles.calloutBox}>
-                                    <Text style={styles.calloutText}>⚡ Keep Lomorage open, charging, and on Wi-Fi to index faster. Your phone&apos;s operating system limits how much can run in the background.</Text>
+                                    <Text style={styles.calloutText}>{t('⚡ Keep Lomorage open, charging, and on Wi-Fi to index faster. Your phone\'s operating system limits how much can run in the background.')}</Text>
                                 </View>
                             )}
 
                             {aiStatus.isProcessing && (
                                 <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
                                     <ActivityIndicator size="small" color="#007AFF" />
-                                    <Text style={{ marginLeft: 8, fontSize: 12, color: '#888' }}>Working…</Text>
+                                    <Text style={{ marginLeft: 8, fontSize: 12, color: '#888' }}>{t('Working…')}</Text>
                                 </View>
                             )}
                         </View>
@@ -852,11 +854,11 @@ export default function SettingsScreen({ navigation, route }) {
 
             {showDeveloperOptions && (
             <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Developer</Text>
+                <Text style={styles.sectionTitle}>{t('Developer')}</Text>
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Asset Debug Mode</Text>
-                        <Text style={styles.settingDescription}>Show cryptographic hashes and synchronization status directly on photos in the gallery and detail views.</Text>
+                        <Text style={styles.settingLabel}>{t('Asset Debug Mode')}</Text>
+                        <Text style={styles.settingDescription}>{t('Show cryptographic hashes and synchronization status directly on photos in the gallery and detail views.')}</Text>
                     </View>
                     <Switch
                         value={debugMode}
@@ -870,8 +872,8 @@ export default function SettingsScreen({ navigation, route }) {
                     <>
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>AI Current Phase</Text>
-                                <Text style={styles.settingDescription}>Live, raw status from the background indexer.</Text>
+                                <Text style={styles.settingLabel}>{t('AI Current Phase')}</Text>
+                                <Text style={styles.settingDescription}>{t('Live, raw status from the background indexer.')}</Text>
                                 <Text style={styles.devRawText}>{aiStatus.message}</Text>
                             </View>
                             {aiStatus.isProcessing && (
@@ -881,8 +883,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Search Match Strictness</Text>
-                                <Text style={styles.settingDescription}>Adjust the similarity threshold. Higher values return fewer, more precise results.</Text>
+                                <Text style={styles.settingLabel}>{t('Search Match Strictness')}</Text>
+                                <Text style={styles.settingDescription}>{t('Adjust the similarity threshold. Higher values return fewer, more precise results.')}</Text>
                             </View>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 <TouchableOpacity 
@@ -903,8 +905,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Face Clustering Dry Run</Text>
-                                <Text style={styles.settingDescription}>Run local face clustering but skip saving to server.</Text>
+                                <Text style={styles.settingLabel}>{t('Face Clustering Dry Run')}</Text>
+                                <Text style={styles.settingDescription}>{t('Run local face clustering but skip saving to server.')}</Text>
                             </View>
                             <Switch
                                 value={faceDryRun}
@@ -916,25 +918,25 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8, flexDirection: 'column', alignItems: 'stretch' }]}>
                             <View style={{ marginBottom: 10 }}>
-                                <Text style={styles.settingLabel}>Clear Local Face Data</Text>
-                                <Text style={styles.settingDescription}>Reset all local face detection records and force a fresh scan of all photos using the new model.</Text>
+                                <Text style={styles.settingLabel}>{t('Clear Local Face Data')}</Text>
+                                <Text style={styles.settingDescription}>{t('Reset all local face detection records and force a fresh scan of all photos using the new model.')}</Text>
                             </View>
                             <TouchableOpacity 
                                 onPress={() => {
                                     Alert.alert(
-                                        "Clear Local Face Data",
-                                        "Are you sure? The background indexer will rescan all photos.",
+                                        t('Clear Local Face Data'),
+                                        t('Are you sure? The background indexer will rescan all photos.'),
                                         [
-                                            { text: "Cancel", style: "cancel" },
+                                            { text: t('Cancel'), style: "cancel" },
                                             { 
-                                                text: "Clear", 
+                                                text: t('Clear'),
                                                 style: "destructive", 
                                                 onPress: async () => {
                                                     try {
                                                         await AIService.forceRebuildFaces();
-                                                        alert('Local face cache cleared successfully! The indexer is now rescanning all photos.');
+                                                        alert(t('Local face cache cleared successfully! The indexer is now rescanning all photos.'));
                                                     } catch (e) {
-                                                        alert('Failed to clear face cache: ' + e.message);
+                                                        alert(t('Failed to clear face cache:') + ' ' + e.message);
                                                     }
                                                 }
                                             }
@@ -943,14 +945,14 @@ export default function SettingsScreen({ navigation, route }) {
                                 }}
                                 style={{ backgroundColor: '#007AFF', paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
                             >
-                                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Clear Local Face Data</Text>
+                                <Text style={{ color: '#fff', fontWeight: 'bold' }}>{t('Clear Local Face Data')}</Text>
                             </TouchableOpacity>
                         </View>
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Hash Concurrency</Text>
-                                <Text style={styles.settingDescription}>Parallel photo hashing. Higher is faster but uses more memory.</Text>
+                                <Text style={styles.settingLabel}>{t('Hash Concurrency')}</Text>
+                                <Text style={styles.settingDescription}>{t('Parallel photo hashing. Higher is faster but uses more memory.')}</Text>
                             </View>
                             <View style={{flexDirection: 'row', alignItems: 'center'}}>
                                 <TouchableOpacity onPress={() => updateHashConcurrency(Math.max(1, hashConcurrency - 1))} style={styles.stepperButton}>
@@ -965,8 +967,8 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Adaptive Concurrency</Text>
-                                <Text style={styles.settingDescription}>Automatically use single-thread for large videos to prevent SD card thrashing, while keeping multi-thread for photos. Also auto-throttles on network errors.</Text>
+                                <Text style={styles.settingLabel}>{t('Adaptive Concurrency')}</Text>
+                                <Text style={styles.settingDescription}>{t('Automatically use single-thread for large videos to prevent SD card thrashing, while keeping multi-thread for photos. Also auto-throttles on network errors.')}</Text>
                             </View>
                             <Switch
                                 value={adaptiveConcurrencyEnabled}
@@ -978,11 +980,11 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8, opacity: adaptiveConcurrencyEnabled ? 0.7 : 1 }]}>
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabel}>Upload Concurrency</Text>
+                                <Text style={styles.settingLabel}>{t('Upload Concurrency')}</Text>
                                 <Text style={styles.settingDescription}>
                                     {adaptiveConcurrencyEnabled 
-                                        ? 'Parallel uploads for photos (videos are auto-forced to 1).' 
-                                        : 'Strict parallel uploads (warning: may crash RPi on videos).'}
+                                        ? t('Parallel uploads for photos (videos are auto-forced to 1).')
+                                        : t('Strict parallel uploads (warning: may crash RPi on videos).')}
                                 </Text>
                             </View>
                             <View style={{flexDirection: 'row', alignItems: 'center'}}>
@@ -998,29 +1000,29 @@ export default function SettingsScreen({ navigation, route }) {
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8, flexDirection: 'column', alignItems: 'stretch' }]}>
                             <View style={{ marginBottom: 10 }}>
-                                <Text style={styles.settingLabel}>Clear Duplicates Cache (pHash)</Text>
-                                <Text style={styles.settingDescription}>Instantly clear the duplicate photo cache. Re-indexing will run automatically in the background.</Text>
+                                <Text style={styles.settingLabel}>{t('Clear Duplicates Cache (pHash)')}</Text>
+                                <Text style={styles.settingDescription}>{t('Instantly clear the duplicate photo cache. Re-indexing will run automatically in the background.')}</Text>
                             </View>
                             <TouchableOpacity
                                 disabled={isPHashIndexing}
                                 onPress={() => {
                                     Alert.alert(
-                                        'Clear Duplicates Cache',
-                                        'Are you sure you want to clear the duplicate detection cache? This will instantly empty the duplicates album. Re-indexing will run automatically in the background.',
+                                        t('Clear Duplicates Cache'),
+                                        t('Are you sure you want to clear the duplicate detection cache? This will instantly empty the duplicates album. Re-indexing will run automatically in the background.'),
                                         [
-                                            { text: 'Cancel', style: 'cancel' },
+                                            { text: t('Cancel'), style: 'cancel' },
                                             {
-                                                text: 'Confirm',
+                                                text: t('Confirm'),
                                                 onPress: async () => {
                                                     setIsPHashIndexing(true);
                                                     try {
                                                         console.log('[SettingsScreen] Clearing duplicate pHashes cache...');
                                                         await AIService.forceRebuildPHash();
                                                         setIsPHashIndexing(false);
-                                                        Alert.alert('Success', 'Duplicates cache cleared successfully! Recalculation is running in the background.');
+                                                        Alert.alert(t('Success'), t('Duplicates cache cleared successfully! Recalculation is running in the background.'));
                                                     } catch (err) {
                                                         setIsPHashIndexing(false);
-                                                        Alert.alert('Error', 'Failed to clear cache: ' + err.message);
+                                                        Alert.alert(t('Error'), t('Failed to clear cache:') + ' ' + err.message);
                                                     }
                                                 }
                                             }
@@ -1032,39 +1034,39 @@ export default function SettingsScreen({ navigation, route }) {
                                 {isPHashIndexing ? (
                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                         <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
-                                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>Clearing cache...</Text>
+                                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>{t('Clearing cache...')}</Text>
                                     </View>
                                 ) : (
-                                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>Clear Duplicates Cache</Text>
+                                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>{t('Clear Duplicates Cache')}</Text>
                                 )}
                             </TouchableOpacity>
                         </View>
 
                         <View style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 12, paddingTop: 8, flexDirection: 'column', alignItems: 'stretch' }]}>
                             <View style={{ marginBottom: 10 }}>
-                                <Text style={styles.settingLabel}>Clear Semantic Search Cache (CLIP)</Text>
-                                <Text style={styles.settingDescription}>Instantly clear the semantic search cache. Re-indexing will run automatically in the background when the device is idle.</Text>
+                                <Text style={styles.settingLabel}>{t('Clear Semantic Search Cache (CLIP)')}</Text>
+                                <Text style={styles.settingDescription}>{t('Instantly clear the semantic search cache. Re-indexing will run automatically in the background when the device is idle.')}</Text>
                             </View>
                             <TouchableOpacity
                                 disabled={isCLIPIndexing}
                                 onPress={() => {
                                     Alert.alert(
-                                        'Clear Semantic Cache',
-                                        'Are you sure you want to clear the semantic search cache? Re-indexing will run automatically in the background.',
+                                        t('Clear Semantic Cache'),
+                                        t('Are you sure you want to clear the semantic search cache? Re-indexing will run automatically in the background.'),
                                         [
-                                            { text: 'Cancel', style: 'cancel' },
+                                            { text: t('Cancel'), style: 'cancel' },
                                             {
-                                                text: 'Confirm',
+                                                text: t('Confirm'),
                                                 onPress: async () => {
                                                     setIsCLIPIndexing(true);
                                                     try {
                                                         console.log('[SettingsScreen] Clearing semantic search CLIP embeddings cache...');
                                                         await AIService.forceRebuildCLIP();
                                                         setIsCLIPIndexing(false);
-                                                        Alert.alert('Success', 'Semantic search cache cleared successfully! Recalculation is running in the background.');
+                                                        Alert.alert(t('Success'), t('Semantic search cache cleared successfully! Recalculation is running in the background.'));
                                                     } catch (err) {
                                                         setIsCLIPIndexing(false);
-                                                        Alert.alert('Error', 'Failed to clear cache: ' + err.message);
+                                                        Alert.alert(t('Error'), t('Failed to clear cache:') + ' ' + err.message);
                                                     }
                                                 }
                                             }
@@ -1076,10 +1078,10 @@ export default function SettingsScreen({ navigation, route }) {
                                 {isCLIPIndexing ? (
                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                         <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
-                                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>Clearing cache...</Text>
+                                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>{t('Clearing cache...')}</Text>
                                     </View>
                                 ) : (
-                                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>Clear Semantic Cache</Text>
+                                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>{t('Clear Semantic Cache')}</Text>
                                 )}
                             </TouchableOpacity>
                         </View>
@@ -1088,17 +1090,17 @@ export default function SettingsScreen({ navigation, route }) {
                             style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}
                             onPress={() => {
                                 Alert.alert(
-                                    "Clear Hash Cache",
-                                    "Wipes your local hashing history. Next scan will take much longer. Proceed?",
+                                    t('Clear Hash Cache'),
+                                    t('Wipes your local hashing history. Next scan will take much longer. Proceed?'),
                                     [
-                                        { text: "Cancel", style: "cancel" },
+                                        { text: t('Cancel'), style: "cancel" },
                                         { 
-                                            text: "Clear", 
+                                            text: t('Clear'),
                                             style: "destructive",
                                             onPress: async () => {
                                                 await SyncService.clearLocalHashCache();
                                                 await loadStats();
-                                                Alert.alert("Success", "Local hash cache cleared.");
+                                                Alert.alert(t('Success'), t('Local hash cache cleared.'));
                                             }
                                         }
                                     ]
@@ -1106,8 +1108,8 @@ export default function SettingsScreen({ navigation, route }) {
                             }}
                         >
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabelDanger}>Local Hash Cache ({formatSize(stats.local)})</Text>
-                                <Text style={styles.settingDescription}>Wipes the local file hashing history. Forces a full re-scan of all media.</Text>
+                                <Text style={styles.settingLabelDanger}>{t('Local Hash Cache ({{count}})', { count: formatSize(stats.local) })}</Text>
+                                <Text style={styles.settingDescription}>{t('Wipes the local file hashing history. Forces a full re-scan of all media.')}</Text>
                             </View>
                             <Trash2 color="#ef4444" size={20} />
                         </TouchableOpacity>
@@ -1116,17 +1118,17 @@ export default function SettingsScreen({ navigation, route }) {
                             style={[styles.settingRow, { borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 8, paddingTop: 8 }]}
                             onPress={() => {
                                 Alert.alert(
-                                    "Clear Remote Cache",
-                                    "Wipes the remote asset list cache. Will be refetched from server on next sync.",
+                                    t('Clear Remote Cache'),
+                                    t('Wipes the remote asset list cache. Will be refetched from server on next sync.'),
                                     [
-                                        { text: "Cancel", style: "cancel" },
+                                        { text: t('Cancel'), style: "cancel" },
                                         { 
-                                            text: "Clear", 
+                                            text: t('Clear'),
                                             style: "destructive",
                                             onPress: async () => {
                                                 await SyncService.clearRemoteTreeCache();
                                                 await loadStats();
-                                                Alert.alert("Success", "Remote tree cache cleared.");
+                                                Alert.alert(t('Success'), t('Remote tree cache cleared.'));
                                             }
                                         }
                                     ]
@@ -1134,8 +1136,8 @@ export default function SettingsScreen({ navigation, route }) {
                             }}
                         >
                             <View style={styles.settingTextContainer}>
-                                <Text style={styles.settingLabelDanger}>Remote Asset Cache ({formatSize(stats.remote)})</Text>
-                                <Text style={styles.settingDescription}>Wipes the cached remote Merkle tree. Forces a full fetch from server.</Text>
+                                <Text style={styles.settingLabelDanger}>{t('Remote Asset Cache ({{count}})', { count: formatSize(stats.remote) })}</Text>
+                                <Text style={styles.settingDescription}>{t('Wipes the cached remote Merkle tree. Forces a full fetch from server.')}</Text>
                             </View>
                             <Trash2 color="#ef4444" size={20} />
                         </TouchableOpacity>
@@ -1148,9 +1150,9 @@ export default function SettingsScreen({ navigation, route }) {
                     disabled={isExportingLogs}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Send Logs</Text>
+                        <Text style={styles.settingLabel}>{t('Send Logs')}</Text>
                         <Text style={styles.settingDescription}>
-                            {isExportingLogs ? 'Packaging logs...' : 'Export local and server logs as a zip file.'}
+                            {isExportingLogs ? t('Packaging logs...') : t('Export local and server logs as a zip file.')}
                         </Text>
                     </View>
                     {isExportingLogs 
@@ -1162,12 +1164,12 @@ export default function SettingsScreen({ navigation, route }) {
             )}
 
             <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Server Connection</Text>
+                <Text style={styles.sectionTitle}>{t('Server Connection')}</Text>
                 
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Text style={styles.settingLabel}>Current Server</Text>
+                            <Text style={styles.settingLabel}>{t('Current Server')}</Text>
                             {isReachable === null ? (
                                 <ActivityIndicator size="small" color="#007AFF" style={{ marginLeft: 8 }} />
                             ) : (
@@ -1180,15 +1182,15 @@ export default function SettingsScreen({ navigation, route }) {
                                         styles.statusText, 
                                         { color: isReachable ? '#10B981' : '#EF4444' }
                                     ]}>
-                                        {isReachable ? 'Online' : 'Offline'}
+                                        {isReachable ? t('Online') : t('Offline')}
                                     </Text>
                                 </>
                             )}
                         </View>
-                        <Text style={styles.settingDescription}>{serverUrl || 'Not configured'}</Text>
-                        {!!serverName && <Text style={styles.serverBadge}>Identity: {serverName}</Text>}
-                        {!!localUrl && <Text style={{fontSize: 12, color: '#666', marginTop: 8}}>• Local: {localUrl}</Text>}
-                        {!!remoteUrl && <Text style={{fontSize: 12, color: '#666', marginTop: 2}}>• Remote: {remoteUrl}</Text>}
+                        <Text style={styles.settingDescription}>{serverUrl || t('Not configured')}</Text>
+                        {!!serverName && <Text style={styles.serverBadge}>{t('Identity:') + ' '}{serverName}</Text>}
+                        {!!localUrl && <Text style={{fontSize: 12, color: '#666', marginTop: 8}}>{t('• Local:') + ' '}{localUrl}</Text>}
+                        {!!remoteUrl && <Text style={{fontSize: 12, color: '#666', marginTop: 2}}>{t('• Remote:') + ' '}{remoteUrl}</Text>}
                     </View>
                     <Server color="#4A5568" size={24} />
                 </View>
@@ -1199,9 +1201,9 @@ export default function SettingsScreen({ navigation, route }) {
                     disabled={isScanning}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Re-scan Network</Text>
+                        <Text style={styles.settingLabel}>{t('Re-scan Network')}</Text>
                         <Text style={styles.settingDescription}>
-                            {isScanning ? 'Scanning for servers...' : 'Look for your Lomorage computer on this Wi-Fi again.'}
+                            {isScanning ? t('Scanning for servers...') : t('Look for your Lomorage computer on this Wi-Fi again.')}
                         </Text>
                     </View>
                     {isScanning
@@ -1218,8 +1220,8 @@ export default function SettingsScreen({ navigation, route }) {
                     }}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Set Remote Address</Text>
-                        <Text style={styles.settingDescription}>Reach your Lomorage computer when you are away from home.</Text>
+                        <Text style={styles.settingLabel}>{t('Set Remote Address')}</Text>
+                        <Text style={styles.settingDescription}>{t('Reach your Lomorage computer when you are away from home.')}</Text>
                     </View>
                     <Globe color="#007AFF" size={20} />
                 </TouchableOpacity>
@@ -1229,8 +1231,8 @@ export default function SettingsScreen({ navigation, route }) {
                     onPress={() => navigation.navigate('AddFamilyMember', { fromSettings: true })}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Create New Account</Text>
-                        <Text style={styles.settingDescription}>Register a new user on this Lomorage server.</Text>
+                        <Text style={styles.settingLabel}>{t('Create New Account')}</Text>
+                        <Text style={styles.settingDescription}>{t('Register a new user on this Lomorage server.')}</Text>
                     </View>
                 </TouchableOpacity>
 
@@ -1239,8 +1241,8 @@ export default function SettingsScreen({ navigation, route }) {
                     onPress={() => navigation.navigate('ShowSignInCode')}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Show Sign-In Code</Text>
-                        <Text style={styles.settingDescription}>Re-generate a family member&apos;s QR code any time, so they can scan it to sign in again.</Text>
+                        <Text style={styles.settingLabel}>{t('Show Sign-In Code')}</Text>
+                        <Text style={styles.settingDescription}>{t('Re-generate a family member\'s QR code any time, so they can scan it to sign in again.')}</Text>
                     </View>
                 </TouchableOpacity>
 
@@ -1248,12 +1250,12 @@ export default function SettingsScreen({ navigation, route }) {
                     style={[styles.settingRow, { marginTop: 10 }]}
                     onPress={() => {
                         Alert.alert(
-                            "Log Out",
-                            "Are you sure you want to log out of your account?",
+                            t('Log Out'),
+                            t('Are you sure you want to log out of your account?'),
                             [
-                                { text: "Cancel", style: "cancel" },
+                                { text: t('Cancel'), style: "cancel" },
                                 { 
-                                    text: "Log Out", 
+                                    text: t('Log Out'),
                                     style: "destructive",
                                     onPress: async () => {
                                         await logout();
@@ -1264,28 +1266,28 @@ export default function SettingsScreen({ navigation, route }) {
                     }}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabelDanger}>Log Out</Text>
-                        <Text style={styles.settingDescription}>Disconnect from this server and return to the login screen.</Text>
+                        <Text style={styles.settingLabelDanger}>{t('Log Out')}</Text>
+                        <Text style={styles.settingDescription}>{t('Disconnect from this server and return to the login screen.')}</Text>
                     </View>
                 </TouchableOpacity>
                 <TouchableOpacity 
                     style={[styles.settingRow, { marginTop: 10 }]}
                     onPress={() => {
                         Alert.alert(
-                            "Delete Account",
-                            "Are you sure you want to completely delete your account and all associated data on this server? This action cannot be undone.",
+                            t('Delete Account'),
+                            t('Are you sure you want to completely delete your account and all associated data on this server? This action cannot be undone.'),
                             [
-                                { text: "Cancel", style: "cancel" },
+                                { text: t('Cancel'), style: "cancel" },
                                 { 
-                                    text: "Delete Account", 
+                                    text: t('Delete Account'),
                                     style: "destructive",
                                     onPress: async () => {
                                         try {
                                             await AuthService.deleteAccount();
                                             await logout();
-                                            Alert.alert("Account Deleted", "Your account has been successfully deleted.");
+                                            Alert.alert(t('Account Deleted'), t('Your account has been successfully deleted.'));
                                         } catch (error) {
-                                            Alert.alert("Deletion Failed", "Failed to delete account. Please try again or contact the server administrator.");
+                                            Alert.alert(t('Deletion Failed'), t('Failed to delete account. Please try again or contact the server administrator.'));
                                         }
                                     }
                                 }
@@ -1294,26 +1296,26 @@ export default function SettingsScreen({ navigation, route }) {
                     }}
                 >
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabelDanger}>Delete Account</Text>
-                        <Text style={styles.settingDescription}>Permanently delete your account and all data from this server.</Text>
+                        <Text style={styles.settingLabelDanger}>{t('Delete Account')}</Text>
+                        <Text style={styles.settingDescription}>{t('Permanently delete your account and all data from this server.')}</Text>
                     </View>
                 </TouchableOpacity>
             </View>
 
             <View style={styles.section}>
-                <Text style={styles.sectionTitle}>About</Text>
+                <Text style={styles.sectionTitle}>{t('About')}</Text>
                 
                 {/* Tap 7 times to show the Developer section (debug mode, send logs). */}
                 <TouchableOpacity style={styles.settingRow} activeOpacity={1} onPress={onVersionTap}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Client Version</Text>
+                        <Text style={styles.settingLabel}>{t('Client Version')}</Text>
                         <Text style={styles.settingDescription}>{clientVersion}</Text>
                     </View>
                 </TouchableOpacity>
                 
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
-                        <Text style={styles.settingLabel}>Server Version</Text>
+                        <Text style={styles.settingLabel}>{t('Server Version')}</Text>
                         <Text style={styles.settingDescription}>{serverVersion}</Text>
                     </View>
                 </View>
@@ -1328,10 +1330,8 @@ export default function SettingsScreen({ navigation, route }) {
             >
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
-                        <Text style={styles.modalTitle}>Remote Address</Text>
-                        <Text style={styles.modalDescription}>
-                            Enter your public domain or remote IP address.
-                        </Text>
+                        <Text style={styles.modalTitle}>{t('Remote Address')}</Text>
+                        <Text style={styles.modalDescription}>{t('Enter your public domain or remote IP address.')}</Text>
                         <TextInput
                             style={styles.modalInput}
                             value={tempRemoteUrl}
@@ -1345,13 +1345,13 @@ export default function SettingsScreen({ navigation, route }) {
                                 style={[styles.modalButton, styles.modalButtonCancel]} 
                                 onPress={() => setRemoteModalVisible(false)}
                             >
-                                <Text style={styles.modalButtonTextCancel}>Cancel</Text>
+                                <Text style={styles.modalButtonTextCancel}>{t('Cancel')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity 
                                 style={[styles.modalButton, styles.modalButtonSave]} 
                                 onPress={handleSaveRemoteUrl}
                             >
-                                <Text style={styles.modalButtonTextSave}>Save</Text>
+                                <Text style={styles.modalButtonTextSave}>{t('Save')}</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -1367,29 +1367,27 @@ export default function SettingsScreen({ navigation, route }) {
             >
                 <View style={styles.albumModalContainer}>
                     <View style={styles.albumModalHeader}>
-                        <Text style={styles.albumModalTitle}>Selective Backup</Text>
+                        <Text style={styles.albumModalTitle}>{t('Selective Backup')}</Text>
                         <TouchableOpacity onPress={() => setAlbumModalVisible(false)} style={styles.albumCloseButton}>
                             <X color="#333" size={24} />
                         </TouchableOpacity>
                     </View>
                     
                     <View style={styles.albumToolbar}>
-                        <Text style={styles.settingDescription}>
-                            An album that is on gets backed up, including photos added to it later. Search, then back up or skip everything that matches.
-                        </Text>
+                        <Text style={styles.settingDescription}>{t('An album that is on gets backed up, including photos added to it later. Search, then back up or skip everything that matches.')}</Text>
                         <TextInput
                             style={styles.albumSearch}
                             value={albumQuery}
                             onChangeText={setAlbumQuery}
-                            placeholder="Search albums"
+                            placeholder={t('Search albums')}
                             placeholderTextColor="#999"
                             autoCapitalize="none"
                             autoCorrect={false}
                         />
                         <View style={styles.albumSortRow}>
                             {[
-                                ['countDesc', 'Most photos'],
-                                ['name', 'Name'],
+                                ['countDesc', t('Most photos')],
+                                ['name', t('Name')],
                                 ['countAsc', 'Fewest'],
                             ].map(([key, label]) => (
                                 <TouchableOpacity
@@ -1404,18 +1402,18 @@ export default function SettingsScreen({ navigation, route }) {
                         <View style={styles.albumBulkRow}>
                             <Text style={styles.albumBulkCount}>
                                 {albumsList.length === 0
-                                    ? 'No albums yet'
-                                    : `Backing up ${includedAlbumCount} of ${albumsList.length}`}
+                                    ? t('No albums yet')
+                                    : t('Backing up {{1}} of {{2}}', { 1: includedAlbumCount, 2: albumsList.length })}
                             </Text>
                             <View style={styles.albumBulkButtons}>
                                 <TouchableOpacity onPress={includeVisibleAlbums} disabled={visibleAlbums.length === 0}>
                                     <Text style={[styles.albumBulkAction, visibleAlbums.length === 0 && styles.albumBulkActionDisabled]}>
-                                        {albumQuery.trim() ? 'Back up these' : 'Back up all'}
+                                        {albumQuery.trim() ? t('Back up these') : t('Back up all')}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity onPress={skipVisibleAlbums} disabled={visibleAlbums.length === 0}>
                                     <Text style={[styles.albumBulkAction, visibleAlbums.length === 0 && styles.albumBulkActionDisabled]}>
-                                        {albumQuery.trim() ? 'Skip these' : 'Skip all'}
+                                        {albumQuery.trim() ? t('Skip these') : t('Skip all')}
                                     </Text>
                                 </TouchableOpacity>
                             </View>
@@ -1440,7 +1438,7 @@ export default function SettingsScreen({ navigation, route }) {
                                         <Folder color="#007AFF" size={24} style={{ marginRight: 12 }} />
                                         <View>
                                             <Text style={styles.albumTitle}>{item.title}</Text>
-                                            <Text style={styles.albumCount}>{item.assetCount} items</Text>
+                                            <Text style={styles.albumCount}>{t('{{count}} items', { count: item.assetCount })}</Text>
                                         </View>
                                     </View>
                                     <Switch
@@ -1455,7 +1453,7 @@ export default function SettingsScreen({ navigation, route }) {
                         ListEmptyComponent={
                             <View style={{ padding: 20, alignItems: 'center' }}>
                                 <Text style={{ color: '#888' }}>
-                                    {albumQuery.trim() ? 'No albums match that search.' : 'No albums found.'}
+                                    {albumQuery.trim() ? t('No albums match that search.') : t('No albums found.')}
                                 </Text>
                             </View>
                         }
@@ -1519,7 +1517,7 @@ export default function SettingsScreen({ navigation, route }) {
                             }
                             ListEmptyComponent={
                                 <View style={{ padding: 20, alignItems: 'center' }}>
-                                    <Text style={{ color: '#888' }}>No photos found in this folder.</Text>
+                                    <Text style={{ color: '#888' }}>{t('No photos found in this folder.')}</Text>
                                 </View>
                             }
                         />

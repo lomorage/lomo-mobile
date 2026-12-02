@@ -1,0 +1,22 @@
+export const SMART_TAGS = [
+    { icon: '🐱', label: 'Cats', query: 'cat' },
+    { icon: '🐶', label: 'Dogs', query: 'dog' },
+    { icon: '🍔', label: 'Food', query: 'food' },
+    { icon: '🌅', label: 'Beach', query: 'beach' },
+    { icon: '🏞️', label: 'Landscape', query: 'landscape' },
+    { icon: '🌸', label: 'Flowers', query: 'flower' },
+    { icon: '📄', label: 'Screenshots', query: 'screenshot' },
+    { icon: '🚗', label: 'Cars', query: 'car' },
+    { icon: '👶', label: 'Babies', query: 'baby' },
+    { icon: '🌲', label: 'Forests', query: 'forest' },
+    { icon: '🏔️', label: 'Mountains', query: 'snowy mountain' },
+    { icon: '🌃', label: 'Night Views', query: 'night view' },
+    { icon: '🏠', label: 'Buildings', query: 'building' },
+    { icon: '☕', label: 'Coffee', query: 'coffee' },
+    { icon: '🚲', label: 'Bicycles', query: 'bicycle' },
+    { icon: '⚽', label: 'Sports', query: 'sports' },
+    { icon: '✈️', label: 'Travel', query: 'travel' },
+    { icon: '🌊', label: 'Oceans', query: 'ocean' },
+    { icon: '🍁', label: 'Autumn Leaves', query: 'autumn leaves' },
+    { icon: '🎸', label: 'Music', query: 'musical instrument' }
+];

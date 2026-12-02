@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Lomorage cần truy cập vào mạng nội bộ để tìm máy chủ.",
+    "NSPhotoLibraryUsageDescription": "Lomorage cần quyền truy cập ảnh và video để sao lưu chúng vào máy chủ của riêng bạn.",
+    "NSPhotoLibraryAddUsageDescription": "Lomorage cần sự cho phép để lưu ảnh vào thư viện ảnh của bạn.",
+    "NSCameraUsageDescription": "Lomorage cần quyền truy cập camera để quét mã QR đăng nhập hoặc thiết lập.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Lomorage có thể dùng vị trí của bạn để sắp xếp hình ảnh bằng nơi họ được chụp và hỗ trợ về hậu phương.",
+    "NSLocationWhenInUseUsageDescription": "Lomorage có thể sử dụng vị trí của bạn để tổ chức các bức ảnh bằng nơi họ được chụp."
+  }
+}

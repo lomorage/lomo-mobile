@@ -1,3 +1,9 @@
+const MONTH_NAMES = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+];
+const namedMonthPattern = new RegExp(`\\b(${MONTH_NAMES.join('|')})\\s+(19[9]\\d|20\\d{2}|2100)\\b`, 'i');
+
 // Extracts a relative or absolute date range (English or Chinese) from a free-text
 // search query, e.g. "dog last week" -> { startTime, endTime, remainingText: "dog" }.
 export function extractTimeRange(queryText) {
@@ -146,6 +152,18 @@ export function extractTimeRange(queryText) {
     endTime = end;
     text = text.replace(yCnPattern, '');
     return { startTime, endTime, remainingText: text.trim() };
+  }
+
+  // Match the whole month and year before falling back to a bare year.
+  const namedMonth = text.match(namedMonthPattern);
+  if (namedMonth) {
+    const month = MONTH_NAMES.indexOf(namedMonth[1].toLowerCase());
+    const year = Number(namedMonth[2]);
+    return {
+      startTime: startOfDay(new Date(year, month, 1)),
+      endTime: endOfDay(new Date(year, month + 1, 0)),
+      remainingText: text.replace(namedMonthPattern, '').trim(),
+    };
   }
 
   // Numeric YYYY (restrict to reasonable years e.g. 1990 - 2100)

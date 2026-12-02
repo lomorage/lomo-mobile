@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { StyleSheet, View, Dimensions, TouchableOpacity, Text, FlatList, Alert, DeviceEventEmitter, Pressable, ActivityIndicator, Animated, Vibration, ScrollView, PanResponder, Platform, TextInput, Share as RNShare } from 'react-native';
 import { Image } from 'expo-image';
@@ -12,10 +14,10 @@ import AuthService from '../services/AuthService';
 import MediaService from '../services/MediaService';
 import SyncService from '../services/SyncService';
 import { isLivePhoto } from '../utils/livePhoto';
-import { getCacheKey, formatTakenDate, formatLocation, contentAspectOf, mergeServerMetadata, wantsOriginal, ORIGINAL_SWAP_DELAY_MS } from './assetDetailScreenHelpers';
+import { getCacheKey, formatTakenDate, formatLocation, contentAspectOf, mergeServerMetadata, wantsOriginal, ORIGINAL_SWAP_DELAY_MS, detailPhotoCachePolicy } from './assetDetailScreenHelpers';
 import { usePhotoLocation } from '../hooks/usePhotoLocation';
 import { useSettings } from '../context/SettingsContext';
-import RemoteAlbumService from '../services/RemoteAlbumService';
+import RemoteAlbumService, { isUserAlbumTitle } from '../services/RemoteAlbumService';
 import AIService from '../services/AIService';
 import UploadService from '../services/UploadService';
 import axios from 'axios';
@@ -129,6 +131,7 @@ const OcrBlock = ({ block, idx, isSelected, offsetX, offsetY, renderedWidth, ren
 
 // Debug-only face bounding box overlay
 const FaceBox = ({ face, offsetX, offsetY, renderedWidth, renderedHeight, imageW, imageH }) => {
+    const { t } = useLanguage();
     // Check if it's the old format (direct from MLKit) or the new rich format
     const isRich = face.bbox !== undefined;
     const box = isRich ? face.bbox : { x: face.frame.origin.x, y: face.frame.origin.y, width: face.frame.size.x, height: face.frame.size.y };
@@ -141,8 +144,8 @@ const FaceBox = ({ face, offsetX, offsetY, renderedWidth, renderedHeight, imageW
     const scaleY = renderedHeight / imageH;
     
     const matchText = isRich && face.bestMatch 
-        ? `${face.bestMatch.id}\n(Sim: ${face.bestMatch.similarity.toFixed(2)})` 
-        : (isRich ? 'No match' : '');
+        ? t('{{1}}\n(Sim: {{2}})', { 1: face.bestMatch.id, 2: face.bestMatch.similarity.toFixed(2) })
+        : (isRich ? t('No match') : '');
 
     return (
         <View
@@ -274,6 +277,7 @@ export function AssetVideoPlayer({ uri, style, shouldPlay, nativeControls = fals
 }
 
 export default function AssetDetailScreen({ route, navigation }) {
+    const { t, locale } = useLanguage();
     const flatListRef = useRef(null);
     const { initialIndex, source = 'gallery' } = route.params;
     const [assets, setAssets] = useState(GalleryStore.getAssets(source));
@@ -281,7 +285,8 @@ export default function AssetDetailScreen({ route, navigation }) {
     const assetsRef = useRef(assets);
     assetsRef.current = assets;
     
-    const { debugMode, liteMode } = useSettings();
+    const { debugMode, liteMode, cacheFullSizePhotos = true, isLoading: settingsLoading } = useSettings();
+    const allowFullSizeDiskCache = cacheFullSizePhotos && !settingsLoading;
     const [useOriginalVideo, setUseOriginalVideo] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isSavingAlbums, setIsSavingAlbums] = useState(false);
@@ -314,6 +319,8 @@ export default function AssetDetailScreen({ route, navigation }) {
         }
     }, []);
     const [extractedVideoUris, setExtractedVideoUris] = useState({});
+    const [liveVideoRetry, setLiveVideoRetry] = useState(0);
+    const livePress = useRef(0);
     const [isPreparingLive, setIsPreparingLive] = useState(false);
     const [isLivePlaying, setIsLivePlaying] = useState(false);
     const [flatListScrollEnabled, setFlatListScrollEnabled] = useState(true);
@@ -428,6 +435,13 @@ export default function AssetDetailScreen({ route, navigation }) {
     useEffect(() => {
         const fetchAlbums = async () => {
             try {
+                if (source === 'unfiled') {
+                    const albums = await RemoteAlbumService.getAlbums({ groupId: 'AssetDetailAlbums', strict: true });
+                    setUserAlbums(albums.filter(album => isUserAlbumTitle(album.name)).map(info => ({
+                        data: { name: info.name, info },
+                    })));
+                    return;
+                }
                 // Fetch flat list of albums for Slidebox
                 const rootCollection = await RemoteAlbumService.getAlbumsHierarchy({ priority: 1, groupId: 'Albums' });
                 const items = rootCollection.getItems();
@@ -439,7 +453,7 @@ export default function AssetDetailScreen({ route, navigation }) {
             }
         };
         fetchAlbums();
-    }, []);
+    }, [source]);
 
     useEffect(() => {
         if (toastMessage) {
@@ -517,7 +531,7 @@ export default function AssetDetailScreen({ route, navigation }) {
             setIsFavorite(!newValue);
             item.isFavorite = !newValue;
             GalleryStore.setAssets([...assets], source);
-            Alert.alert('Error', 'Failed to update favorite status');
+            Alert.alert(t('Error'), t('Failed to update favorite status'));
         }
     };
 
@@ -588,11 +602,12 @@ export default function AssetDetailScreen({ route, navigation }) {
         
         return () => {
             active = false;
+            livePress.current++;
             setIsLivePlaying(false); // Stop playing when index changes
             scaleAnim.setValue(1.0);
             fadeAnim.setValue(0);
         };
-    }, [currentIndex, assets]);
+    }, [currentIndex, assets, liveVideoRetry]);
 
 
     
@@ -621,23 +636,28 @@ export default function AssetDetailScreen({ route, navigation }) {
 
     const handleAddToAlbum = async (album) => {
         if (!currentAsset || !currentAsset.hash) return;
-        
-        // Optimistic toast with Undo
-        setToastMessage(`Added to ${album.data.name}`);
-        setUndoAction(() => async () => {
-            await RemoteAlbumService.removeAssetFromAlbum(album.data.info.id, currentAsset.hash);
-            setToastMessage(`Undid Add`);
-            setUndoAction(null);
-        });
-        
+        const albumId = album.data.info.id;
+        const { hash } = currentAsset;
         try {
-            await RemoteAlbumService.addAssetToAlbum(album.data.info.id, currentAsset.hash);
+            if (source === 'unfiled') {
+                await RemoteAlbumService.addAssetsToAlbum(albumId, [hash]);
+                DeviceEventEmitter.emit('unfiledMembershipChanged');
+            } else if (!await RemoteAlbumService.addAssetToAlbum(albumId, hash)) {
+                throw new Error('Could not add photo to album.');
+            }
+            setToastMessage(t('Added to {{1}}', { 1: album.data.name }));
+            setUndoAction(() => async () => {
+                const removed = await RemoteAlbumService.removeAssetFromAlbum(albumId, hash);
+                if (removed && source === 'unfiled') DeviceEventEmitter.emit('unfiledMembershipChanged');
+                setToastMessage(t(removed ? 'Undid Add' : 'Something went wrong. Please try again.'));
+                setUndoAction(null);
+            });
             // Auto advance
             if (currentIndex < assets.length - 1) {
                 flatListRef.current?.scrollToIndex({ index: currentIndex + 1, animated: true });
             }
         } catch (e) {
-            setToastMessage(`Failed to add to ${album.data.name}`);
+            setToastMessage(t('Failed to add to {{1}}', { 1: album.data.name }));
             setUndoAction(null);
         }
     };
@@ -649,10 +669,10 @@ export default function AssetDetailScreen({ route, navigation }) {
         if (albumIdMatch) {
             // In an album view: Remove from album
             const albumId = albumIdMatch[1];
-            setToastMessage('Removed from Album');
+            setToastMessage(t('Removed from Album'));
             setUndoAction(() => async () => {
                 await RemoteAlbumService.addAssetToAlbum(albumId, currentAsset.hash);
-                setToastMessage('Restored to Album');
+                setToastMessage(t('Restored to Album'));
                 setUndoAction(null);
             });
             
@@ -677,7 +697,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                     }
                 }
             } catch (e) {
-                setToastMessage('Failed to remove');
+                setToastMessage(t('Failed to remove'));
                 setUndoAction(null);
             }
         } else {
@@ -699,7 +719,7 @@ export default function AssetDetailScreen({ route, navigation }) {
             setIsSharing(true);
             const isAvailable = await Sharing.isAvailableAsync();
             if (!isAvailable) {
-                Alert.alert("Sharing isn't available on your platform");
+                Alert.alert(t('Sharing isn\'t available on your platform'));
                 return;
             }
 
@@ -714,7 +734,7 @@ export default function AssetDetailScreen({ route, navigation }) {
 
         } catch (error) {
             console.error('Error sharing:', error);
-            Alert.alert("Share Error", error.message);
+            Alert.alert(t('Share Error'), error.message);
         } finally {
             setIsSharing(false);
         }
@@ -723,7 +743,7 @@ export default function AssetDetailScreen({ route, navigation }) {
     const handleExtractText = async () => {
         if (!currentAsset || isExtractingText) return;
         if (currentAsset.mediaType === 'video') {
-            setToastMessage('Only images are supported for OCR');
+            setToastMessage(t('Only images are supported for OCR'));
             return;
         }
 
@@ -795,12 +815,12 @@ export default function AssetDetailScreen({ route, navigation }) {
                 setOcrBlocks(blocksList);
                 setIsOcrOverlayVisible(true);
                 setSelectedOcrIndices(new Set());
-                setToastMessage('Tap text blocks to select them.');
+                setToastMessage(t('Tap text blocks to select them.'));
             } else {
-                setToastMessage('No text found in this image.');
+                setToastMessage(t('No text found in this image.'));
             }
         } catch (e) {
-            setToastMessage('Error extracting text: ' + e.message);
+            setToastMessage(t('Error extracting text:') + ' ' + e.message);
         } finally {
             setIsExtractingText(false);
         }
@@ -809,17 +829,17 @@ export default function AssetDetailScreen({ route, navigation }) {
     const handleForceExtractText = () => {
         if (!currentAsset || isExtractingText) return;
         if (currentAsset.mediaType === 'video') {
-            setToastMessage('Only images are supported for OCR');
+            setToastMessage(t('Only images are supported for OCR'));
             return;
         }
         
         Alert.alert(
-            "Force Re-scan",
-            "Do you want to force a new OCR extraction for this photo? This will overwrite the existing text and bounding boxes.",
+            t('Force Re-scan'),
+            t('Do you want to force a new OCR extraction for this photo? This will overwrite the existing text and bounding boxes.'),
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t('Cancel'), style: "cancel" },
                 { 
-                    text: "Confirm", 
+                    text: t('Confirm'),
                     onPress: async () => {
                         setIsExtractingText(true);
                         try {
@@ -839,16 +859,16 @@ export default function AssetDetailScreen({ route, navigation }) {
                                     setOcrBlocks(blocksList);
                                     setIsOcrOverlayVisible(true);
                                     setSelectedOcrIndices(new Set());
-                                    setToastMessage('OCR re-scanned successfully. Tap text to select.');
+                                    setToastMessage(t('OCR re-scanned successfully. Tap text to select.'));
                                 }, 50);
                             } else {
                                 setOcrBlocks([]);
                                 setIsOcrOverlayVisible(false);
                                 setSelectedOcrIndices(new Set());
-                                setToastMessage('No text found in this image.');
+                                setToastMessage(t('No text found in this image.'));
                             }
                         } catch (e) {
-                            setToastMessage('Error extracting text: ' + e.message);
+                            setToastMessage(t('Error extracting text:') + ' ' + e.message);
                         } finally {
                             setIsExtractingText(false);
                         }
@@ -879,10 +899,10 @@ export default function AssetDetailScreen({ route, navigation }) {
                 
                 // If it wasn't a duplicate, we should theoretically update the Merkle tree
                 // but for now, the UI update is enough. The next background sync will fix the tree.
-                Alert.alert("Success", "Photo uploaded successfully!");
+                Alert.alert(t('Success'), t('Photo uploaded successfully!'));
             }
         } catch (e) {
-            Alert.alert("Upload Failed", e.message);
+            Alert.alert(t('Upload Failed'), e.message);
         } finally {
             setIsUploading(false);
         }
@@ -981,29 +1001,29 @@ export default function AssetDetailScreen({ route, navigation }) {
                     DeviceEventEmitter.emit('assetUpdated', updatedAsset);
                 }
                 if (remoteError) {
-                    Alert.alert("Error", "Deleted from this device, but not from the Lomorage backup: " + remoteError.message);
+                    Alert.alert(t('Error'), t('Deleted from this device, but not from the Lomorage backup:') + ' ' + remoteError.message);
                 }
             } catch (e) {
-                Alert.alert("Error", "Deletion failed: " + e.message);
+                Alert.alert(t('Error'), t('Deletion failed:') + ' ' + e.message);
             }
         };
 
         if (currentAsset.status === 'local') {
-            Alert.alert("Delete Photo", "Delete this item from your device?", [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete", style: "destructive", onPress: () => executeDelete('local') }
+            Alert.alert(t('Delete Photo'), t('Delete this item from your device?'), [
+                { text: t('Cancel'), style: "cancel" },
+                { text: t('Delete'), style: "destructive", onPress: () => executeDelete('local') }
             ]);
         } else if (currentAsset.status === 'remote') {
-            Alert.alert("Delete Photo", "Delete this item from Lomorage backup?", [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete", style: "destructive", onPress: () => executeDelete('remote') }
+            Alert.alert(t('Delete Photo'), t('Delete this item from Lomorage backup?'), [
+                { text: t('Cancel'), style: "cancel" },
+                { text: t('Delete'), style: "destructive", onPress: () => executeDelete('remote') }
             ]);
         } else if (currentAsset.status === 'synced') {
-            Alert.alert("Delete Photo", "Delete this item from device and Lomorage backup?", [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete from Backup", style: "destructive", onPress: () => executeDelete('remote') },
-                { text: "Delete from Device", style: "destructive", onPress: () => executeDelete('local') },
-                { text: "Delete from Both", style: "destructive", onPress: () => executeDelete('both') }
+            Alert.alert(t('Delete Photo'), t('Delete this item from device and Lomorage backup?'), [
+                { text: t('Cancel'), style: "cancel" },
+                { text: t('Delete from Backup'), style: "destructive", onPress: () => executeDelete('remote') },
+                { text: t('Delete from Device'), style: "destructive", onPress: () => executeDelete('local') },
+                { text: t('Delete from Both'), style: "destructive", onPress: () => executeDelete('both') }
             ]);
         }
     };
@@ -1025,8 +1045,21 @@ export default function AssetDetailScreen({ route, navigation }) {
         }
     }).current;
 
-    const handlePressIn = useCallback((isLive, liveVideoUri) => {
+    const handlePressIn = useCallback(async (isLive, liveVideoUri, cacheKey) => {
         if (isLive && liveVideoUri) {
+            const press = ++livePress.current;
+            const FileSystem = require('expo-file-system/legacy');
+            const info = await FileSystem.getInfoAsync(liveVideoUri).catch(() => null);
+            if (livePress.current !== press || !info) return;
+            if (!info.exists) {
+                setExtractedVideoUris(prev => {
+                    const next = { ...prev };
+                    delete next[cacheKey];
+                    return next;
+                });
+                setLiveVideoRetry(value => value + 1);
+                return;
+            }
             try {
                 Vibration.vibrate(10);
             } catch (e) {}
@@ -1052,6 +1085,7 @@ export default function AssetDetailScreen({ route, navigation }) {
     }, [scaleAnim, fadeAnim]);
 
     const handlePressOut = useCallback(() => {
+        livePress.current++;
         if (isLivePlaying) {
             Animated.parallel([
                 Animated.spring(scaleAnim, {
@@ -1211,7 +1245,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                                         placeholderContentFit="contain"
                                         style={styles.image}
                                         contentFit="contain"
-                                        cachePolicy="memory-disk"
+                                        cachePolicy={detailPhotoCachePolicy(item, originalUri, allowFullSizeDiskCache)}
                                         transition={0}
                                         onError={originalUri
                                             // The original failed (offline, server down): back to the preview or the offline copy, and don't try it again.
@@ -1365,7 +1399,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                             return (
                                 <Pressable
                                     style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', position: 'relative' }}
-                                    onPressIn={() => !isOcrOverlayVisible && handlePressIn(isLive, liveVideoUri)}
+                                    onPressIn={() => !isOcrOverlayVisible && handlePressIn(isLive, liveVideoUri, cacheKey)}
                                     onPressOut={() => !isOcrOverlayVisible && handlePressOut()}
                                     disabled={isOcrOverlayVisible}
                                 >
@@ -1383,7 +1417,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                             <LivePhotoIcon size={14} color="#fff" />
                         )}
                         <Text style={styles.liveBadgeText}>
-                            {isPreparingLive && isVisible ? 'LIVE • LOADING...' : 'LIVE'}
+                            {isPreparingLive && isVisible ? t('LIVE • LOADING...') : t('LIVE')}
                         </Text>
                     </View>
                 ) : null}
@@ -1395,7 +1429,7 @@ export default function AssetDetailScreen({ route, navigation }) {
         <View style={styles.container} {...panResponder.panHandlers}>
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.iconButton}>
-                    <ChevronLeft color="#000" size={28} />
+                    <DirectionalIcon icon={ChevronLeft} color="#000" size={28} />
                 </TouchableOpacity>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     {currentAsset.mediaType === 'video' && currentAsset.status === 'remote' ? (
@@ -1474,7 +1508,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                         viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
                         renderItem={renderItem}
                         windowSize={5}
-                        extraData={{ useOriginalVideo, currentIndex, isLivePlaying, isPreparingLive, extractedVideoUris }}
+                        extraData={{ useOriginalVideo, currentIndex, isLivePlaying, isPreparingLive, extractedVideoUris, allowFullSizeDiskCache }}
                         style={{ backgroundColor: '#fff' }}
                     />
                 ) : null}
@@ -1483,7 +1517,7 @@ export default function AssetDetailScreen({ route, navigation }) {
             <View style={styles.footer}>
                 <Text style={styles.infoText}>{displayFileName(currentAsset)}</Text>
                 <Text style={styles.subInfoText}>
-                    {formatTakenDate(currentAsset)}
+                    {formatTakenDate(currentAsset, locale)}
                 </Text>
                 {locationText ? (
                     <View style={styles.locationRow}>
@@ -1493,7 +1527,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                 ) : null}
                 {canAskForPlaceNames ? (
                     <TouchableOpacity onPress={requestPlaceNames} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Text style={styles.locationAction}>Show place names</Text>
+                        <Text style={styles.locationAction}>{t('Show place names')}</Text>
                     </TouchableOpacity>
                 ) : null}
             </View>
@@ -1519,7 +1553,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                     <Text style={styles.toastText}>{toastMessage}</Text>
                     {undoAction && (
                         <TouchableOpacity onPress={undoAction} style={styles.undoBtn}>
-                            <Text style={styles.undoBtnText}>UNDO</Text>
+                            <Text style={styles.undoBtnText}>{t('UNDO')}</Text>
                         </TouchableOpacity>
                     )}
                 </View>
@@ -1527,13 +1561,13 @@ export default function AssetDetailScreen({ route, navigation }) {
 
             {isSavingAlbums && (
                 <View style={styles.progressOverlay}>
-                    <Text style={styles.progressText}>Saving albums to Lomorage…</Text>
+                    <Text style={styles.progressText}>{t('Saving albums to Lomorage…')}</Text>
                 </View>
             )}
 
             {isUploading && (
                 <View style={styles.progressOverlay}>
-                    <Text style={styles.progressText}>Uploading... {Math.round(uploadProgress * 100)}%</Text>
+                    <Text style={styles.progressText}>{t('Uploading...') + ' '}{Math.round(uploadProgress * 100)}%</Text>
                     <View style={styles.progressBarBg}>
                         <View style={[styles.progressBarFill, { width: `${uploadProgress * 100}%` }]} />
                     </View>
@@ -1606,7 +1640,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                         disabled={isDetectingFaces}
                     >
                         <Text style={{ color: '#000', fontWeight: '700', fontSize: 12 }}>
-                            {isDetectingFaces ? 'Detecting...' : `Detect Faces (${debugFaces.data.length})`}
+                            {isDetectingFaces ? t('Detecting...') : t('Detect Faces ({{1}})', { 1: debugFaces.data.length })}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -1641,7 +1675,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                         }}
                     >
                         <ScanText color="#fff" size={20} />
-                        <Text style={styles.ocrActionText}>Copy / Share</Text>
+                        <Text style={styles.ocrActionText}>{t('Copy / Share')}</Text>
                     </TouchableOpacity>
 
                     <View style={styles.ocrActionDivider} />
@@ -1650,7 +1684,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                         style={styles.ocrActionButton}
                         onPress={() => setSelectedOcrIndices(new Set())}
                     >
-                        <Text style={styles.ocrActionText}>Clear</Text>
+                        <Text style={styles.ocrActionText}>{t('Clear')}</Text>
                     </TouchableOpacity>
                 </Animated.View>
             )}

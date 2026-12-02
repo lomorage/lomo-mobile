@@ -2280,10 +2280,11 @@ class AIService {
       } else {
         // Only the download loop below is skipped in these two cases; Part C still runs.
         let skipDownloads = false;
-        if (this._metadataByIdUnsupportedServer === url) {
+        const unavailable = this._metadataByIdUnavailable;
+        if (!force && unavailable?.url === url && Date.now() - unavailable.at < REMOTE_DOWNLOAD_STALL_MS) {
           console.log('[AIService] Skip remote embedding download: this server has no /assets/metadata/byid.');
           skipDownloads = true;
-        } else if (shouldSkipStalledDownloadPass(this._remoteDownloadStall, pendingDownloadCount, Date.now())) {
+        } else if (!force && shouldSkipStalledDownloadPass(this._remoteDownloadStall, pendingDownloadCount, Date.now())) {
           // The last pass resolved none of these rows (server IDs not known yet, every request
           // failed). Running it again right away re-shows "Syncing remote photo features (N/N)"
           // after every sync without changing anything -- the stuck pill users reported.
@@ -2295,6 +2296,7 @@ class AIService {
         // Rows this pass actually settled (a value or 'none' written back). Zero at the end
         // means the pass changed nothing; see _remoteDownloadStall.
         let resolvedDownloads = 0;
+        let downloadInterrupted = false;
 
         let hasMoreDownloads = !skipDownloads;
         // By id, like Part A, so a failed request or unresolved rows don't re-select the same
@@ -2374,6 +2376,7 @@ class AIService {
               groupId: 'AIService'
             });
             downloadBatchElapsedMs = Date.now() - downloadBatchStart;
+            if (this._metadataByIdUnavailable?.url === url) this._metadataByIdUnavailable = null;
             const returned = Array.isArray(res.data) ? res.data : [];
             const seenHashes = new Set();
 
@@ -2438,13 +2441,20 @@ class AIService {
             // Nothing persisted on failure -- these rows stay pending (still missing
             // embedding/phash) and are naturally retried on the next syncEmbeddings() pass.
             downloadBatchElapsedMs = Date.now() - downloadBatchStart;
+            const canceled = axios.isCancel(e);
+            if (canceled || e?.code === 'ECONNABORTED' || e?.code === 'ETIMEDOUT') {
+              downloadInterrupted = true;
+              if (canceled) break;
+            }
             console.warn(`[AIService] Failed to fetch metadata batch of ${ids.length} ids:`, e.message);
             const status = e?.response?.status;
             if (status === 404 || status === 405) {
               // An older lomod without the batch endpoint answers every batch this way. Asking
-              // 1,000+ more times this pass (and every pass after) can't succeed.
-              console.warn('[AIService] Server has no /assets/metadata/byid; skipping remote feature download until restart.');
-              this._metadataByIdUnsupportedServer = url;
+              // 1,000+ more times this pass can't succeed. Retry later since a proxy can
+              // return the same status temporarily.
+              console.warn('[AIService] Remote metadata endpoint unavailable; deferring automatic downloads.');
+              this._metadataByIdUnavailable = { url, at: Date.now() };
+              downloadInterrupted = true;
               hasMoreDownloads = false;
               break;
             }
@@ -2466,7 +2476,7 @@ class AIService {
         await this._pacedDelay(downloadBatchElapsedMs);
       }
         if (!skipDownloads) {
-          this._remoteDownloadStall = (totalDownloads > 0 && resolvedDownloads === 0)
+          this._remoteDownloadStall = (totalDownloads > 0 && resolvedDownloads === 0 && !downloadInterrupted)
             ? { pending: totalDownloads, at: Date.now() }
             : null;
         }
@@ -3133,7 +3143,7 @@ class AIService {
   }
 
   // 2.7 Hybrid search matching location tokens, time tokens and semantic CLIP similarity
-  async searchHybrid(tokens, textQuery = '', threshold = null, limit = 50, abortSignal = null) {
+  async searchHybrid(tokens, textQuery = '', threshold = null, limit = 50, abortSignal = null, locale = 'en') {
     const totalStart = Date.now();
     try {
       if (this.isCLIPClearedInMemory) {
@@ -3276,7 +3286,7 @@ class AIService {
 
         // 3. Prepare Translation and Embedding
         const prepStart2 = Date.now();
-        const translatedQuery2 = await translateToEnglish(fullSemanticQuery);
+        const translatedQuery2 = await translateToEnglish(fullSemanticQuery, locale);
         const textVector2 = await this.getTextEmbedding(translatedQuery2);
         console.log(`[AIService] searchHybrid in-memory prep took ${Date.now() - prepStart2}ms.`);
 
@@ -3409,7 +3419,7 @@ class AIService {
 
       // Translate query to English if contains Chinese
       const prepStart = Date.now();
-      const translatedQuery = await translateToEnglish(fullSemanticQuery);
+      const translatedQuery = await translateToEnglish(fullSemanticQuery, locale);
 
       const textVector = await this.getTextEmbedding(translatedQuery);
       const prepElapsed = Date.now() - prepStart;

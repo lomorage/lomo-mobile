@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { View, Text, TextInput, TouchableOpacity, ScrollView } from 'react-native';
+import { LanguageProvider, useLanguage } from '../../i18n/LanguageContext';
 
 // Mock Expo and Native modules
 jest.mock('expo-haptics', () => ({
@@ -72,6 +73,10 @@ jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn().mockResolvedValue(null),
   setItemAsync: jest.fn().mockResolvedValue(null),
   deleteItemAsync: jest.fn().mockResolvedValue(null),
+}));
+
+jest.mock('expo-localization', () => ({
+  getLocales: () => [{ languageTag: 'en-US' }],
 }));
 
 jest.mock('expo-file-system/legacy', () => ({
@@ -564,6 +569,44 @@ describe('HomeScreen Performance Tests', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  test('switches the homepage search language without dropping the selected date filter', async () => {
+    let component;
+    let changeLanguage;
+    const NavigationHome = () => {
+      changeLanguage = useLanguage().changeLanguage;
+      return <HomeScreen navigation={mockNavigation} />;
+    };
+    const textOf = node => [].concat(node.props.children).join('');
+    const countText = text => component.root.findAllByType(Text).filter(node => textOf(node) === text).length;
+
+    await act(async () => {
+      component = renderer.create(<LanguageProvider><NavigationHome /></LanguageProvider>);
+      await flushPromises();
+    });
+    try {
+      await act(async () => { await changeLanguage('zh-Hans'); });
+      const search = component.root.findAllByType(TouchableOpacity)
+        .find(node => node.props.accessibilityLabel === '搜索');
+      expect(search).toBeDefined();
+      act(() => search.props.onPress());
+      const lastWeek = component.root.findAllByType(TouchableOpacity).find(node =>
+        node.findAllByType(Text).some(text => textOf(text) === '📅 上周')
+      );
+      expect(lastWeek).toBeDefined();
+      act(() => lastWeek.props.onPress());
+
+      const searchInput = () => component.root.findAllByType(TextInput)
+        .find(node => node.props.returnKeyType === 'search');
+      expect(searchInput().props.placeholder).toBe('');
+      await act(async () => { await changeLanguage('zh-Hant'); });
+      expect(countText('📅 上週')).toBe(2); // The selected filter and its shortcut.
+      expect(countText('📅 上周')).toBe(0);
+      expect(searchInput().props.placeholder).toBe('');
+    } finally {
+      act(() => component.unmount());
+    }
   });
 
   test('profile time taken to select a date suggestion', async () => {

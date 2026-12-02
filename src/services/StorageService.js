@@ -32,6 +32,7 @@ const PRUNE_INTERVAL_MS = 10 * 60 * 1000;
 
 const LIVE_VIDEO = /\.mov$/i;
 const UPLOAD_COPY = /\.(raw|zip)$/i;
+const LEGACY_VIEW_COPY = /^[0-9a-f]{40}$/i;
 // <sha1>.jpg: AI preview temps. A bare <sha1>: originals the Duplicates screen used to keep here.
 const ONE_OFF_TEMP = /^(similar_temp_|set_cover_|ocr_manual_|temp_face_cover_)|^[0-9a-f]{40}(\.jpg)?$/i;
 
@@ -53,6 +54,30 @@ async function listFiles(dir) {
 async function sizeOf(uri) {
   const info = await FileSystem.getInfoAsync(uri, { size: true }).catch(() => null);
   return info?.exists ? (info.size || 0) : 0;
+}
+
+function cacheCategory(name) {
+  // Default Expo Image disk caches on Android (Glide) and iOS (SDWebImage).
+  if (name === 'image_manager_disk_cache' || name === 'com.hackemist.SDImageCache') return 'images';
+  if (name === 'lomo_view' || LEGACY_VIEW_COPY.test(name)) return 'originals';
+  if (name === 'video-cache' || LIVE_VIDEO.test(name)) return 'videos';
+  if (name === 'lomorage_chunks' || name === 'share' || UPLOAD_COPY.test(name) ||
+      ONE_OFF_TEMP.test(name) || /^(analysis-\d+\.jpg|decode-\d+\.img)$/.test(name)) return 'temporary';
+  return 'other';
+}
+
+async function measureCache(root) {
+  const breakdown = { images: 0, originals: 0, videos: 0, temporary: 0, other: 0 };
+  if (!root) return breakdown;
+
+  // Native getInfoAsync includes a directory's descendants. Measure each root entry once
+  // so the total and the categories come from the same scan during background writes.
+  const names = await FileSystem.readDirectoryAsync(root);
+  for (const name of names) {
+    const info = await FileSystem.getInfoAsync(`${root}${encodeURIComponent(name)}`, { size: true });
+    if (info.exists) breakdown[cacheCategory(name)] += info.size || 0;
+  }
+  return breakdown;
 }
 
 /**
@@ -133,6 +158,10 @@ class StorageService {
    * Throttled to once per PRUNE_INTERVAL_MS unless forced. Resolves to the bytes freed.
    */
   async prune({ force = false } = {}) {
+    if (this._pruning) {
+      if (!force) return this._pruning;
+      await this._pruning;
+    }
     if (this._pruning) return this._pruning;
     if (!force && Date.now() - this._lastPruneAt < PRUNE_INTERVAL_MS) return 0;
     this._lastPruneAt = Date.now();
@@ -180,13 +209,14 @@ class StorageService {
   async getUsage() {
     const doc = FileSystem.documentDirectory || '';
     const { FAVORITES_CACHE_DIR } = require('./OfflineCacheService');
-    const [cache, favorites, models, database] = await Promise.all([
-      FileSystem.cacheDirectory ? sizeOf(FileSystem.cacheDirectory) : 0,
+    const [cacheBreakdown, favorites, models, database] = await Promise.all([
+      measureCache(FileSystem.cacheDirectory),
       sizeOf(FAVORITES_CACHE_DIR),
       sizeOf(`${doc}models/`),
       sizeOf(`${doc}SQLite/`),
     ]);
-    return { cache, favorites, models, database };
+    const cache = Object.values(cacheBreakdown).reduce((total, bytes) => total + bytes, 0);
+    return { cache, cacheBreakdown, favorites, models, database };
   }
 }
 

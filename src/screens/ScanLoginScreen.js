@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useRef } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ActivityIndicator, Linking, Alert } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -15,6 +17,7 @@ import { classifyScannedQR } from './scanLoginScreenHelpers';
 //     confirms the server, since this code invites scans from strangers by
 //     design and a spoofed one could point anywhere).
 export default function ScanLoginScreen({ navigation }) {
+    const { t } = useLanguage();
     const { login: contextLogin } = useAuth();
     const [permission, requestPermission] = useCameraPermissions();
     const [scanning, setScanning] = useState(true);
@@ -33,7 +36,7 @@ export default function ScanLoginScreen({ navigation }) {
         const result = classifyScannedQR(data);
 
         if (result.kind === 'invalid') {
-            setScanError("That QR code isn't a Lomorage sign-in or setup code.");
+            setScanError(t('That QR code isn\'t a Lomorage sign-in or setup code.'));
             return;
         }
 
@@ -44,12 +47,12 @@ export default function ScanLoginScreen({ navigation }) {
         if (result.kind === 'setup') {
             const label = result.serverName ? `${result.serverName} (${result.server})` : result.server;
             Alert.alert(
-                'Connect to this server?',
-                `This will start account setup on ${label}.`,
+                t('Connect to this server?'),
+                t('This will start account setup on {{1}}.', { 1: label }),
                 [
-                    { text: 'Cancel', style: 'cancel', onPress: resumeScanning },
+                    { text: t('Cancel'), style: 'cancel', onPress: resumeScanning },
                     {
-                        text: 'Continue',
+                        text: t('Continue'),
                         onPress: () => {
                             // navigate, not replace: if this screen was reached from
                             // RegisterScreen's own "scan setup code" link, a Register
@@ -73,7 +76,7 @@ export default function ScanLoginScreen({ navigation }) {
         } catch (error) {
             setSigningIn(false);
             resumeScanning();
-            setScanError(error.message || 'Sign-in failed. Ask them to show the code again.');
+            setScanError(t(error.message || 'Sign-in failed. Ask them to show the code again.'));
         }
     };
 
@@ -81,9 +84,9 @@ export default function ScanLoginScreen({ navigation }) {
         <View style={styles.container}>
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <ArrowLeft size={24} color="#fff" />
+                    <DirectionalIcon icon={ArrowLeft} size={24} color="#fff" />
                 </TouchableOpacity>
-                <Text style={styles.title}>Scan QR Code</Text>
+                <Text style={styles.title}>{t('Scan QR Code')}</Text>
                 <View style={{ width: 24 }} />
             </View>
 
@@ -92,16 +95,14 @@ export default function ScanLoginScreen({ navigation }) {
             ) : !permission.granted ? (
                 <View style={styles.centered}>
                     <QrCode size={48} color="#fff" style={{ opacity: 0.6, marginBottom: 16 }} />
-                    <Text style={styles.permissionText}>
-                        Lomorage needs camera access to scan a sign-in code from another device, or a setup code from your server&apos;s web page.
-                    </Text>
+                    <Text style={styles.permissionText}>{t('Lomorage needs camera access to scan a sign-in code from another device, or a setup code from your server\'s web page.')}</Text>
                     {permission.canAskAgain ? (
                         <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
-                            <Text style={styles.permissionButtonText}>Allow Camera Access</Text>
+                            <Text style={styles.permissionButtonText}>{t('Allow Camera Access')}</Text>
                         </TouchableOpacity>
                     ) : (
                         <TouchableOpacity style={styles.permissionButton} onPress={() => Linking.openSettings()}>
-                            <Text style={styles.permissionButtonText}>Open Settings</Text>
+                            <Text style={styles.permissionButtonText}>{t('Open Settings')}</Text>
                         </TouchableOpacity>
                     )}
                 </View>
@@ -117,16 +118,14 @@ export default function ScanLoginScreen({ navigation }) {
                     ) : (
                         <View style={styles.centered}>
                             <ActivityIndicator size="large" color="#fff" />
-                            <Text style={styles.signingInText}>{signingIn ? 'Signing in...' : 'One moment...'}</Text>
+                            <Text style={styles.signingInText}>{signingIn ? t('Signing in...') : t('One moment...')}</Text>
                         </View>
                     )}
 
                     {scanning && (
                         <View style={styles.overlay} pointerEvents="none">
                             <View style={styles.frame} />
-                            <Text style={styles.hint}>
-                                Point the camera at a sign-in code from another device, or the setup code on your server&apos;s web page
-                            </Text>
+                            <Text style={styles.hint}>{t('Point the camera at a sign-in code from another device, or the setup code on your server\'s web page')}</Text>
                         </View>
                     )}
 

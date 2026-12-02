@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, Dimensions, ActivityIndicator, Modal, Platform, FlatList, Pressable } from 'react-native';
 import { Image } from 'expo-image';
@@ -116,6 +118,7 @@ const ClusterMarker = React.memo(function ClusterMarker({ coordinate, pointCount
 const MAX_ZOOM = 16;
 
 export default function PhotoMapScreen() {
+    const { t } = useLanguage();
   const mapRef = useRef(null);
   const navigation = useNavigation();
   const isFocused = useIsFocused();
@@ -620,22 +623,22 @@ export default function PhotoMapScreen() {
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <ChevronLeft color="#fff" size={24} />
+          <DirectionalIcon icon={ChevronLeft} color="#fff" size={24} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Photo Map</Text>
+        <Text style={styles.headerTitle}>{t('Photo Map')}</Text>
       </View>
 
       {loading && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color="#007AFF" />
-          <Text style={styles.loadingText}>Loading photos...</Text>
+          <Text style={styles.loadingText}>{t('Loading photos...')}</Text>
         </View>
       )}
 
       {!loading && points.length === 0 && (
         <View style={styles.emptyStateContainer}>
-          <Text style={styles.emptyStateText}>No Photos with Location Data</Text>
-          <Text style={styles.emptyStateSubtext}>Photos containing GPS info will appear here as they sync.</Text>
+          <Text style={styles.emptyStateText}>{t('No Photos with Location Data')}</Text>
+          <Text style={styles.emptyStateSubtext}>{t('Photos containing GPS info will appear here as they sync.')}</Text>
         </View>
       )}
 
@@ -650,7 +653,7 @@ export default function PhotoMapScreen() {
           <View style={styles.clusterModalContent}>
             <View style={styles.clusterModalHeader}>
               <Text style={styles.clusterModalTitle}>
-                {selectedClusterAssets ? `${selectedClusterAssets.length} Photos` : ''}
+                {selectedClusterAssets ? t('{{1}} Photos', { 1: selectedClusterAssets.length }) : ''}
               </Text>
               <TouchableOpacity
                 style={styles.clusterModalCloseButton}

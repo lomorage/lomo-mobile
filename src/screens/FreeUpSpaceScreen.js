@@ -1,3 +1,5 @@
+import DirectionalIcon from '../components/DirectionalIcon';
+import { useLanguage } from '../i18n/LanguageContext';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
@@ -33,6 +35,7 @@ const localUriFor = (asset) => {
 const sortVideos = (videos) => [...videos].sort((a, b) => b.sizeBytes - a.sizeBytes);
 
 export default function FreeUpSpaceScreen({ navigation }) {
+    const { t, locale } = useLanguage();
     const serverEpoch = useServerEpoch();
     const [tab, setTab] = useState('video');
     const [itemsByType, setItemsByType] = useState({ video: [], photo: [] });
@@ -126,6 +129,7 @@ export default function FreeUpSpaceScreen({ navigation }) {
     };
 
     const formatSize = (bytes) => formatBytesLog(bytes, { decimals: 1 });
+    const number = value => value.toLocaleString(locale);
 
     const totalSelectedSize = useMemo(() => {
         let total = 0;
@@ -157,17 +161,24 @@ export default function FreeUpSpaceScreen({ navigation }) {
             loadSummary();
 
             if (!error) {
+                const freed = freedBytes > 0
+                    ? t(freedIsPartial ? 'Freed at least {{size}} on this phone.' : 'Freed {{size}} on this phone.', { size: formatSize(freedBytes) })
+                    : null;
+                const safe = t(deleted.length === 1
+                    ? '{{count}} item is safe on your Lomorage computer.'
+                    : '{{count}} items are safe on your Lomorage computer.',
+                { count: number(deleted.length) });
                 Alert.alert(
-                    "Space freed",
-                    `${freedBytes > 0 ? `Freed ${freedIsPartial ? 'at least ' : ''}${formatSize(freedBytes)} on this phone. ` : ''}${deleted.length.toLocaleString('en-US')} ${deleted.length === 1 ? 'item is' : 'items are'} safe on your Lomorage computer.`
+                    t('Space freed'),
+                    freed ? t('{{freed}} {{safe}}', { freed, safe }) : safe
                 );
             } else if (deleted.length > 0) {
-                Alert.alert("Partly Done", `${deleted.length.toLocaleString('en-US')} removed from this phone. The rest were not deleted: ${error.message || 'cancelled'}`);
+                Alert.alert(t('Partly Done'), t('{{1}} removed from this phone. The rest were not deleted: {{2}}', { 1: number(deleted.length), 2: error.message || t('cancelled') }));
             } else {
-                Alert.alert("Error", error.message || "Failed to delete files.");
+                Alert.alert(t('Error'), error.message || t('Failed to delete files.'));
             }
         } catch (e) {
-            Alert.alert("Error", e.message || "Failed to delete files.");
+            Alert.alert(t('Error'), e.message || t('Failed to delete files.'));
         } finally {
             setIsDeleting(false);
         }
@@ -190,7 +201,7 @@ export default function FreeUpSpaceScreen({ navigation }) {
                 });
             } catch (e) {
                 console.error('[FreeUpSpaceScreen] Safety re-check failed:', e);
-                if (mounted.current) Alert.alert("Couldn't Verify Backup", "Nothing was deleted. Please make sure your Lomorage computer is on and try again.");
+                if (mounted.current) Alert.alert(t('Couldn\'t Verify Backup'), t('Nothing was deleted. Please make sure your Lomorage computer is on and try again.'));
                 return undefined;
             } finally {
                 if (mounted.current) {
@@ -199,16 +210,16 @@ export default function FreeUpSpaceScreen({ navigation }) {
                 }
             }
             if (!mounted.current) return undefined;
-            const { message, deletable } = buildDeleteConfirmation(check, allItems, formatSize);
+            const { message, deletable } = buildDeleteConfirmation(check, allItems, formatSize, t, locale);
             if (deletable.length === 0) {
-                Alert.alert("Not Safe to Delete Yet", message);
+                Alert.alert(t('Not Safe to Delete Yet'), message);
                 return undefined;
             }
             if (check.unsafe.length === 0 && !check.weakEvidence) return deleteVerified(deletable);
             // Not what the user confirmed: show the new answer before deleting.
-            Alert.alert("Delete from Device", message, [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete", style: "destructive", onPress: () => deleteVerified(deletable) },
+            Alert.alert(t('Delete from Device'), message, [
+                { text: t('Cancel'), style: "cancel" },
+                { text: t('Delete'), style: "destructive", onPress: () => deleteVerified(deletable) },
             ]);
             return undefined;
         };
@@ -222,11 +233,11 @@ export default function FreeUpSpaceScreen({ navigation }) {
             setIsDeleting(false);
             setSavingAlbums(false);
             Alert.alert(
-                "Couldn't Save Albums",
-                "Your photos are safe on your Lomorage computer, but we couldn't save which albums they are in on this phone. If you delete them now, those albums won't be kept in Lomorage.",
+                t('Couldn\'t Save Albums'),
+                t('Your photos are safe on your Lomorage computer, but we couldn\'t save which albums they are in on this phone. If you delete them now, those albums won\'t be kept in Lomorage.'),
                 [
-                    { text: "Cancel", style: "cancel" },
-                    { text: "Delete Anyway", style: "destructive", onPress: deleteIfStillVerified },
+                    { text: t('Cancel'), style: "cancel" },
+                    { text: t('Delete Anyway'), style: "destructive", onPress: deleteIfStillVerified },
                 ]
             );
             return;
@@ -250,7 +261,7 @@ export default function FreeUpSpaceScreen({ navigation }) {
             });
         } catch (e) {
             console.error('[FreeUpSpaceScreen] Safety check failed:', e);
-            Alert.alert("Couldn't Verify Backup", "Nothing was deleted. Please make sure your Lomorage computer is on and try again.");
+            Alert.alert(t('Couldn\'t Verify Backup'), t('Nothing was deleted. Please make sure your Lomorage computer is on and try again.'));
             return;
         } finally {
             setIsDeleting(false);
@@ -258,19 +269,19 @@ export default function FreeUpSpaceScreen({ navigation }) {
         }
         const verifiedAt = Date.now();
 
-        const { message, deletable } = buildDeleteConfirmation(check, allItems, formatSize);
+        const { message, deletable } = buildDeleteConfirmation(check, allItems, formatSize, t, locale);
         if (deletable.length === 0) {
-            Alert.alert("Not Safe to Delete Yet", message);
+            Alert.alert(t('Not Safe to Delete Yet'), message);
             return;
         }
 
         Alert.alert(
-            "Delete from Device",
+            t('Delete from Device'),
             message,
             [
-                { text: "Cancel", style: "cancel" },
+                { text: t('Cancel'), style: "cancel" },
                 {
-                    text: "Delete",
+                    text: t('Delete'),
                     style: "destructive",
                     // The dialog may have sat open while things changed on the computer.
                     onPress: () => (isVerificationStale(verifiedAt) ? handleDelete() : saveAlbumsThenDelete(deletable, verifiedAt)),
@@ -286,13 +297,13 @@ export default function FreeUpSpaceScreen({ navigation }) {
             if (playableUri) {
                 setPreviewVideoUri(playableUri);
             } else {
-                Alert.alert('Error', 'Unable to play local video.');
+                Alert.alert(t('Error'), t('Unable to play local video.'));
             }
         } catch (e) {
             console.error('[FreeUpSpaceScreen] Error preparing video preview:', e);
-            Alert.alert('Error', 'Unable to play local video.');
+            Alert.alert(t('Error'), t('Unable to play local video.'));
         }
-    }, []);
+    }, [t]);
 
     const renderItem = ({ item }) => (
         <MediaCard
@@ -309,32 +320,34 @@ export default function FreeUpSpaceScreen({ navigation }) {
         <View style={styles.container}>
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <ChevronLeft size={28} color="#007AFF" />
-                    <Text style={styles.backText}>Back</Text>
+                    <DirectionalIcon icon={ChevronLeft} size={28} color="#007AFF" />
+                    <Text style={styles.backText}>{t('Back')}</Text>
                 </TouchableOpacity>
-                <Text style={styles.title}>Free Up Space</Text>
+                <Text style={styles.title}>{t('Free Up Space')}</Text>
             </View>
 
             {summary && (
                 <View style={styles.summary}>
                     <Text style={styles.summaryMain}>
                         {summary.backedUp > 0
-                            ? `${describeCounts(summary.photos.backedUp, summary.videos.backedUp)} on this phone ${summary.backedUp === 1 ? 'is' : 'are'} backed up`
-                            : 'Nothing on this phone is backed up yet'}
+                            ? t(summary.backedUp === 1 ? '{{items}} on this phone is backed up' : '{{items}} on this phone are backed up', {
+                                items: describeCounts(summary.photos.backedUp, summary.videos.backedUp, t, locale),
+                            })
+                            : t('Nothing on this phone is backed up yet')}
                     </Text>
                     {summary.backedUpBytes > 0 && (
                         <Text style={styles.summaryBytes}>
-                            {summary.sizeIsPartial ? 'At least ' : ''}{formatSize(summary.backedUpBytes)} can be freed
+                            {t(summary.sizeIsPartial ? 'At least {{size}} can be freed' : '{{size}} can be freed', { size: formatSize(summary.backedUpBytes) })}
                         </Text>
                     )}
                     {summary.notBackedUp > 0 && (
                         <Text style={styles.summaryNote}>
-                            {summary.notBackedUp.toLocaleString('en-US')} not backed up yet — they stay on this phone.
+                            {t('{{count}} not backed up yet — they stay on this phone.', { count: number(summary.notBackedUp) })}
                         </Text>
                     )}
                     {summary.skipped > 0 && (
                         <Text style={styles.summaryNote}>
-                            {`${summary.skipped.toLocaleString('en-US')} in albums you don't back up — they stay on this phone.`}
+                            {t("{{1}} in albums you don't back up — they stay on this phone.", { 1: number(summary.skipped) })}
                         </Text>
                     )}
                 </View>
@@ -348,13 +361,13 @@ export default function FreeUpSpaceScreen({ navigation }) {
                         onPress={() => setTab(key)}
                     >
                         <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>
-                            {label} ({itemsByType[key].length.toLocaleString('en-US')})
+                            {t('{{label}} ({{count}})', { label: t(label), count: number(itemsByType[key].length) })}
                         </Text>
                     </TouchableOpacity>
                 ))}
                 <TouchableOpacity style={styles.selectAll} onPress={toggleSelectAll} disabled={items.length === 0}>
                     <Text style={[styles.selectAllText, items.length === 0 && styles.selectAllDisabled]}>
-                        {allInTabSelected ? 'Deselect All' : 'Select All'}
+                        {allInTabSelected ? t('Deselect All') : t('Select All')}
                     </Text>
                 </TouchableOpacity>
             </View>
@@ -362,12 +375,12 @@ export default function FreeUpSpaceScreen({ navigation }) {
             {loading ? (
                 <View style={styles.centered}>
                     <ActivityIndicator size="large" color="#007AFF" />
-                    <Text style={styles.loadingText}>Finding backed-up photos and videos...</Text>
+                    <Text style={styles.loadingText}>{t('Finding backed-up photos and videos...')}</Text>
                 </View>
             ) : items.length === 0 ? (
                 <View style={styles.centered}>
                     <Text style={styles.emptyText}>
-                        {tab === 'video' ? 'No backed-up videos on this phone.' : 'No backed-up photos on this phone.'}
+                        {tab === 'video' ? t('No backed-up videos on this phone.') : t('No backed-up photos on this phone.')}
                     </Text>
                 </View>
             ) : (
@@ -387,13 +400,13 @@ export default function FreeUpSpaceScreen({ navigation }) {
                 <View style={styles.footerInfo}>
                     {verifyProgress ? (
                         <Text style={styles.footerText}>
-                            Checking with your Lomorage computer… {verifyProgress.done.toLocaleString('en-US')} of {verifyProgress.total.toLocaleString('en-US')}
+                            {t('Checking with your Lomorage computer… {{1}} of {{2}}', { 1: number(verifyProgress.done), 2: number(verifyProgress.total) })}
                         </Text>
                     ) : savingAlbums ? (
-                        <Text style={styles.footerText}>Saving your albums to Lomorage…</Text>
+                        <Text style={styles.footerText}>{t('Saving your albums to Lomorage…')}</Text>
                     ) : (
                         <>
-                            <Text style={styles.footerText}>Selected: {selectedIds.size.toLocaleString('en-US')}</Text>
+                            <Text style={styles.footerText}>{t('Selected: {{count}}', { count: number(selectedIds.size) })}</Text>
                             <Text style={styles.footerSize}>{formatSize(totalSelectedSize)}</Text>
                         </>
                     )}
@@ -408,7 +421,7 @@ export default function FreeUpSpaceScreen({ navigation }) {
                     ) : (
                         <>
                             <Trash2 size={20} color="#fff" />
-                            <Text style={styles.deleteButtonText}>Delete</Text>
+                            <Text style={styles.deleteButtonText}>{t('Delete')}</Text>
                         </>
                     )}
                 </TouchableOpacity>

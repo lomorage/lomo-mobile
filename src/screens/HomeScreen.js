@@ -1,3 +1,4 @@
+import DirectionalIcon from '../components/DirectionalIcon';
 import React, { useState, useEffect, useCallback, useRef, useMemo, memo } from 'react';
 import { StyleSheet, View, Dimensions, TouchableOpacity, Text, ActivityIndicator, RefreshControl, DeviceEventEmitter, AppState, PanResponder, Animated, Modal, TextInput, ScrollView, Alert, Platform, Keyboard, Linking } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -14,6 +15,8 @@ import AutoBackupManager from '../services/AutoBackupManager';
 import AIService from '../services/AIService';
 import FirstBackupService, { FIRST_BACKUP_CHANGED_EVENT } from '../services/FirstBackupService';
 import { useSettings } from '../context/SettingsContext';
+import { useLanguage } from '../i18n/LanguageContext';
+import { SMART_TAGS } from '../i18n/searchTags';
 import GalleryStore from '../store/GalleryStore';
 import ThumbnailLoadTracker from '../services/ThumbnailLoadTracker';
 import MetricsTracker from '../utils/MetricsTracker';
@@ -24,7 +27,7 @@ import { isVideoExtension } from '../utils/mediaType';
 import { isLivePhoto } from '../utils/livePhoto';
 import { isNotFoundImageError } from '../utils/imageErrors';
 import { useGatedImageUri } from '../hooks/useImageRetry';
-import { freeSpaceBannerInfo, parseTimeTokenExtra, searchMatchLabel } from './homeScreenHelpers';
+import { describeAiStatus, describeBackupPause, freeSpaceBannerInfo, parseTimeTokenExtra, searchMatchLabel } from './homeScreenHelpers';
 import * as SecureStore from 'expo-secure-store';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { pinyin } from 'pinyin-pro';
@@ -45,38 +48,15 @@ const EXIF_WAIT_MS = 3000;
 // of crash entirely; re-decoding on scroll-back is a cheaper trade than an OOM kill.
 const GRID_IMAGE_CACHE_POLICY = 'disk';
 
-const SMART_TAGS = [
-    { label: '🐱 Cats', query: 'cat' },
-    { label: '🐶 Dogs', query: 'dog' },
-    { label: '🍔 Food', query: 'food' },
-    { label: '🌅 Beach', query: 'beach' },
-    { label: '🏞️ Landscape', query: 'landscape' },
-    { label: '🌸 Flowers', query: 'flower' },
-    { label: '📄 Screenshots', query: 'screenshot' },
-    { label: '🚗 Cars', query: 'car' },
-    { label: '👶 Babies', query: 'baby' },
-    { label: '🌲 Forests', query: 'forest' },
-    { label: '🏔️ Mountains', query: 'snowy mountain' },
-    { label: '🌃 Night Views', query: 'night view' },
-    { label: '🏠 Buildings', query: 'building' },
-    { label: '☕ Coffee', query: 'coffee' },
-    { label: '🚲 Bicycles', query: 'bicycle' },
-    { label: '⚽ Sports', query: 'sports' },
-    { label: '✈️ Travel', query: 'travel' },
-    { label: '🌊 Oceans', query: 'ocean' },
-    { label: '🍁 Autumn Leaves', query: 'autumn leaves' },
-    { label: '🎸 Music', query: 'musical instrument' }
-];
-
 const TIME_TAGS = [
-    { label: '📅 Yesterday', query: 'yesterday', type: 'time' },
-    { label: '📅 Last Week', query: 'last week', type: 'time' },
-    { label: '📅 Last Month', query: 'last month', type: 'time' },
-    { label: '📅 This Year', query: 'this year', type: 'time' },
-    { label: '📅 Last Year', query: 'last year', type: 'time' }
+    { label: 'Yesterday', query: 'yesterday', type: 'time' },
+    { label: 'Last Week', query: 'last week', type: 'time' },
+    { label: 'Last Month', query: 'last month', type: 'time' },
+    { label: 'This Year', query: 'this year', type: 'time' },
+    { label: 'Last Year', query: 'last year', type: 'time' }
 ];
 
-const COMBINED_TAGS = [...TIME_TAGS, ...SMART_TAGS.map(t => ({...t, type: 'semantic'}))];
+const TAGS_BY_QUERY = new Map([...TIME_TAGS, ...SMART_TAGS].map(tag => [tag.query, tag.label]));
 
 const LivePhotoIcon = ({ color = '#fff', size = 14 }) => {
     const innerSize = size * 0.45;
@@ -116,6 +96,12 @@ const LivePhotoIcon = ({ color = '#fff', size = 14 }) => {
 };
 
 const SwipeableBanner = ({ info, onPress, onDismiss, styles }) => {
+    const { t, locale } = useLanguage();
+    const items = describeCounts(info.photos, info.videos, t, locale);
+    const size = info.bytes ? formatBytesLog(info.bytes, { decimals: 1 }) : null;
+    const backedUp = info.count === 1
+        ? t('{{items}} is backed up', { items })
+        : t('{{items}} are backed up', { items });
     // One driver for every animation on `pan`: the drag below must run on JS (it reads gesture
     // state), and a value cannot be driven from JS and natively at once -- mixing them logged
     // "connectAnimatedNodes: Animated node ... does not exist" and could ANR.
@@ -160,11 +146,15 @@ const SwipeableBanner = ({ info, onPress, onDismiss, styles }) => {
                     activeOpacity={0.9}
                 >
                     <View style={styles.smartBannerContent}>
-                        <Text style={styles.smartBannerTitle}>Free Up Space</Text>
-                        <Text style={styles.smartBannerText}>Phone storage is low. {info.description} {info.count === 1 ? 'is' : 'are'} backed up{info.bytes ? ` — free up ${formatBytesLog(info.bytes, { decimals: 1 })}` : ''}. Swipe to dismiss.</Text>
+                        <Text style={styles.smartBannerTitle}>{t('Free Up Space')}</Text>
+                        <Text style={styles.smartBannerText}>
+                            {size
+                                ? t('Phone storage is low. {{backedUp}} — free up {{size}}. Swipe to dismiss.', { backedUp, size })
+                                : t('Phone storage is low. {{backedUp}}. Swipe to dismiss.', { backedUp })}
+                        </Text>
                     </View>
                     <View style={styles.smartBannerButton}>
-                        <Text style={styles.smartBannerButtonText}>Clean</Text>
+                        <Text style={styles.smartBannerButtonText}>{t('Clean')}</Text>
                     </View>
                 </TouchableOpacity>
             </Animated.View>
@@ -174,15 +164,15 @@ const SwipeableBanner = ({ info, onPress, onDismiss, styles }) => {
 
 // Shown once, ever, the first time local AI indexing is on — explains why it's
 // fastest with the app open, then gets out of the way for good.
-const AiIndexingTipBanner = ({ onDismiss, styles }) => (
+const AiIndexingTipBanner = ({ onDismiss, styles, t }) => (
     <View style={styles.smartBannerContainer}>
         <View style={styles.smartBanner}>
             <View style={styles.smartBannerContent}>
-                <Text style={styles.smartBannerTitle}>🧠 Making your photos searchable</Text>
-                <Text style={styles.smartBannerText}>This runs on your phone, so it&apos;s fastest while Lomorage is open. Feel free to keep browsing — just don&apos;t fully close the app.</Text>
+                <Text style={styles.smartBannerTitle}>{t('🧠 Making your photos searchable')}</Text>
+                <Text style={styles.smartBannerText}>{t('This runs on your phone, so it\'s fastest while Lomorage is open. Feel free to keep browsing — just don\'t fully close the app.')}</Text>
             </View>
             <TouchableOpacity style={styles.smartBannerButton} onPress={onDismiss}>
-                <Text style={styles.smartBannerButtonText}>Got it</Text>
+                <Text style={styles.smartBannerButtonText}>{t('Got it')}</Text>
             </TouchableOpacity>
         </View>
     </View>
@@ -191,54 +181,58 @@ const AiIndexingTipBanner = ({ onDismiss, styles }) => (
 // Shown once, ever, on Android when auto-backup is on — Android's own battery/Doze
 // throttling means background backup can go long stretches without running unless the
 // user exempts the app from battery optimization. Points them straight at that toggle.
-const BatteryOptimizationTipBanner = ({ onOpenSettings, onDismiss, styles }) => (
+const BatteryOptimizationTipBanner = ({ onOpenSettings, onDismiss, styles, t }) => (
     <View style={styles.smartBannerContainer}>
         <View style={styles.smartBanner}>
             <View style={styles.smartBannerContent}>
-                <Text style={styles.smartBannerTitle}>🔋 Make background backup reliable</Text>
-                <Text style={styles.smartBannerText}>Android limits background apps by default. Set Lomorage&apos;s battery usage to &quot;Unrestricted&quot; so backup keeps running when the app isn&apos;t open.</Text>
+                <Text style={styles.smartBannerTitle}>{t('🔋 Make background backup reliable')}</Text>
+                <Text style={styles.smartBannerText}>{t('Android limits background apps by default. Set Lomorage\'s battery usage to "Unrestricted" so backup keeps running when the app isn\'t open.')}</Text>
             </View>
             <View style={{ flexDirection: 'row' }}>
                 <TouchableOpacity style={[styles.smartBannerButton, { marginRight: 6 }]} onPress={onOpenSettings}>
-                    <Text style={styles.smartBannerButtonText}>Settings</Text>
+                    <Text style={styles.smartBannerButtonText}>{t('Settings')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.smartBannerButton} onPress={onDismiss}>
-                    <Text style={styles.smartBannerButtonText}>Not now</Text>
+                    <Text style={styles.smartBannerButtonText}>{t('Not now')}</Text>
                 </TouchableOpacity>
             </View>
         </View>
     </View>
 );
 
-const FirstBackupCard = ({ onOpen, styles }) => (
+const FirstBackupCard = ({ onOpen, styles, t }) => (
     <View style={styles.firstBackupCardContainer}>
         <View style={styles.firstBackupCard}>
-            <Text style={styles.firstBackupEyebrow}>YOUR FIRST BACKUP</Text>
-            <Text style={styles.firstBackupCardTitle}>Tonight: ① connect to Wi-Fi ② plug in your charger ③ keep Lomorage open.</Text>
-            <Text style={styles.firstBackupCardText}>Wake up fully backed up.</Text>
+            <Text style={styles.firstBackupEyebrow}>{t('YOUR FIRST BACKUP')}</Text>
+            <Text style={styles.firstBackupCardTitle}>{t('Tonight: ① connect to Wi-Fi ② plug in your charger ③ keep Lomorage open.')}</Text>
+            <Text style={styles.firstBackupCardText}>{t('Wake up fully backed up.')}</Text>
             <TouchableOpacity style={styles.firstBackupCardButton} onPress={onOpen}>
-                <Text style={styles.firstBackupCardButtonText}>View backup progress</Text>
+                <Text style={styles.firstBackupCardButtonText}>{t('View backup progress')}</Text>
             </TouchableOpacity>
         </View>
     </View>
 );
 
 const LimitedPhotoAccessBanner = ({ accessibleCount, onManage, styles }) => {
-    const visibleItems = accessibleCount == null
-        ? 'the photos and videos you selected'
-        : `${accessibleCount} selected ${accessibleCount === 1 ? 'item' : 'items'}`;
+    const { t, locale } = useLanguage();
+    const count = accessibleCount?.toLocaleString(locale);
+    const visibleItems = count == null
+        ? t('the photos and videos you selected')
+        : accessibleCount === 1
+            ? t('{{count}} selected item', { count })
+            : t('{{count}} selected items', { count });
 
     return (
         <View style={styles.limitedAccessBannerContainer}>
             <View style={styles.limitedAccessBanner}>
                 <View style={styles.smartBannerContent}>
-                    <Text style={styles.limitedAccessBannerTitle}>Some photos won&apos;t be backed up</Text>
+                    <Text style={styles.limitedAccessBannerTitle}>{t('Some photos won\'t be backed up')}</Text>
                     <Text style={styles.limitedAccessBannerText}>
-                        Lomorage can only see {visibleItems}. Only those will be backed up.
+                        {t('Lomorage can only see {{selection}}. Only those will be backed up.', { selection: visibleItems })}
                     </Text>
                 </View>
                 <TouchableOpacity style={styles.limitedAccessBannerButton} onPress={onManage}>
-                    <Text style={styles.limitedAccessBannerButtonText}>Select More</Text>
+                    <Text style={styles.limitedAccessBannerButtonText}>{t('Select More')}</Text>
                 </TouchableOpacity>
             </View>
         </View>
@@ -252,6 +246,7 @@ const LimitedPhotoAccessBanner = ({ accessibleCount, onManage, styles }) => {
 // on any other load error (skipping 404s, which mean the server genuinely doesn't have
 // this hash, so retrying would just repeat the same failure).
 const OnThisDayTile = memo(function OnThisDayTile({ asset, index, navigation, serverEpoch, safeUri, styles }) {
+    const { t, locale } = useLanguage();
     const retryCountRef = useRef(0);
     const retryTimeoutRef = useRef(null);
     const [retryTick, setRetryTick] = useState(0);
@@ -298,7 +293,9 @@ const OnThisDayTile = memo(function OnThisDayTile({ asset, index, navigation, se
                 }}
             />
             <View style={styles.onThisDayOverlay}>
-                <Text style={styles.onThisDayText}>{yearsAgo} {yearsAgo === 1 ? 'year' : 'years'} ago</Text>
+                <Text style={styles.onThisDayText}>
+                    {t(yearsAgo === 1 ? '{{years}} year ago' : '{{years}} years ago', { years: yearsAgo.toLocaleString(locale) })}
+                </Text>
             </View>
         </TouchableOpacity>
     );
@@ -323,10 +320,10 @@ function onThisDayItems(rows) {
 }
 
 export default function HomeScreen({ navigation, route }) {
+    const { t, locale } = useLanguage();
     const [assets, setAssets] = useState([]);
     const [onThisDayAssets, setOnThisDayAssets] = useState([]);
     const [syncing, setSyncing] = useState(false);
-    const [syncProgress, setSyncProgress] = useState(null);
     // Shown only if checking the library takes long enough that a bare spinner would look stuck.
     const [showScanHint, setShowScanHint] = useState(false);
     const scanHintTimer = useRef(null);
@@ -529,7 +526,7 @@ export default function HomeScreen({ navigation, route }) {
             });
             if (!isMounted.current) return;
             setFreeUpSpaceInfo(info
-                ? { visible: true, count: info.count, bytes: info.bytes, description: describeCounts(info.photos, info.videos), loading: false }
+                ? { ...info, visible: true, loading: false }
                 : { visible: false, count: 0, loading: false });
         } catch (e) {
             console.error('[HomeScreen] Error checking free-space banner:', e);
@@ -569,7 +566,6 @@ export default function HomeScreen({ navigation, route }) {
             id: `${tag.type}-tag-${Date.now()}-${Math.random()}`,
             type: tag.type,
             value: tag.query,
-            label: tag.label,
             extra: tag.type === 'time' ? parseTimeTokenExtra(tag.query) : undefined
         };
         setSearchTokens(prev => [...prev, newToken]);
@@ -599,15 +595,15 @@ export default function HomeScreen({ navigation, route }) {
             if (query === '') {
             } else {
                 // 1. Time Suggestion matches
-                const relativeTimes = ['yesterday', 'last week', 'last month', 'last year', 'this year'];
-                for (const rt of relativeTimes) {
-                    if (rt.includes(query)) {
+                for (const tag of TIME_TAGS) {
+                    const label = t(tag.label);
+                    if (tag.query.includes(query) || label.toLowerCase().includes(query)) {
                         tempSuggestions.push({
-                            id: `time-${rt}`,
+                            id: `time-${tag.query}`,
                             type: 'time',
-                            label: rt.charAt(0).toUpperCase() + rt.slice(1),
-                            value: rt,
-                            extra: parseTimeTokenExtra(rt)
+                            label,
+                            value: tag.query,
+                            extra: parseTimeTokenExtra(tag.query)
                         });
                     }
                 }
@@ -620,7 +616,7 @@ export default function HomeScreen({ navigation, route }) {
                         tempSuggestions.push({
                             id: `time-${yStr}`,
                             type: 'time',
-                            label: `Year ${yStr}`,
+                            label: t('Year {{year}}', { year: yStr }),
                             value: yStr,
                             extra: parseTimeTokenExtra(yStr)
                         });
@@ -629,11 +625,12 @@ export default function HomeScreen({ navigation, route }) {
 
                 // 3. Semantic / Smart Tag matches
                 for (const tag of SMART_TAGS) {
-                    if (tag.label.toLowerCase().includes(query) || tag.query.toLowerCase().includes(query)) {
+                    const label = t(tag.label);
+                    if (label.toLowerCase().includes(query) || tag.label.toLowerCase().includes(query) || tag.query.includes(query)) {
                         tempSuggestions.push({
                             id: `semantic-${tag.query}`,
                             type: 'semantic',
-                            label: tag.label,
+                            label: `${tag.icon} ${label}`,
                             value: tag.query
                         });
                     }
@@ -648,7 +645,7 @@ export default function HomeScreen({ navigation, route }) {
                         tempSuggestions.push({
                             id: `location-${s.type}-${s.name}`,
                             type: 'location',
-                            label: `${s.name} (${s.type})`,
+                            label: t('{{place}} ({{type}})', { place: s.name, type: t(s.type) }),
                             value: s.name
                         });
                     }
@@ -671,7 +668,7 @@ export default function HomeScreen({ navigation, route }) {
         return () => {
             cancel = true;
         };
-    }, [searchQuery, isSearching, suggestionTrigger]);
+    }, [searchQuery, searchTokens, isSearching, suggestionTrigger, t]);
 
     // Hybrid Search effect
     useEffect(() => {
@@ -701,7 +698,7 @@ export default function HomeScreen({ navigation, route }) {
 
         const timer = setTimeout(async () => {
             try {
-                const results = await AIService.searchHybrid(searchTokens, searchQuery, null, 50000, signal);
+                const results = await AIService.searchHybrid(searchTokens, searchQuery, null, 50000, signal, locale);
                 if (signal.aborted) return;
                 
                 const mappedResults = results.map(res => {
@@ -744,7 +741,7 @@ export default function HomeScreen({ navigation, route }) {
         }, 500);
 
         return () => clearTimeout(timer);
-    }, [searchTokens, searchQuery, isSearching]);
+    }, [searchTokens, searchQuery, isSearching, locale]);
 
     const isActivelySearching = isSearching && (searchTokens.length > 0 || searchQuery.trim() !== '');
 
@@ -937,8 +934,8 @@ export default function HomeScreen({ navigation, route }) {
         return finalCombined;
     }, []);
 
-    const formatDateHeader = (timestamp) => {
-        if (!timestamp || timestamp === 0) return 'Unknown Date';
+    const formatDateHeader = useCallback((timestamp) => {
+        if (!timestamp || timestamp === 0) return t('Unknown Date');
         const date = new Date(timestamp);
         const now = new Date();
         const isToday = date.getDate() === now.getDate() && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
@@ -946,15 +943,15 @@ export default function HomeScreen({ navigation, route }) {
         yesterday.setDate(now.getDate() - 1);
         const isYesterday = date.getDate() === yesterday.getDate() && date.getMonth() === yesterday.getMonth() && date.getFullYear() === yesterday.getFullYear();
 
-        if (isToday) return 'Today';
-        if (isYesterday) return 'Yesterday';
+        if (isToday) return t('Today');
+        if (isYesterday) return t('Yesterday');
         
         // Group everything else by Month to eliminate excessive white space from daily 1-photo rows
         if (date.getFullYear() === now.getFullYear()) {
-             return date.toLocaleDateString(undefined, { month: 'long' });
+            return date.toLocaleDateString(locale, { month: 'long' });
         }
-        return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-    };
+        return date.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+    }, [locale, t]);
 
     const { timelineData, stickyHeaderIndices } = useMemo(() => {
         const data = [];
@@ -978,7 +975,7 @@ export default function HomeScreen({ navigation, route }) {
                 indices.push(data.length);
                 data.push({ 
                     type: 'header', 
-                    id: `header-${sectionTitle}`, 
+                    id: 'header-search',
                     title: sectionTitle, 
                     length: 48, 
                     offset: currentOffset 
@@ -1005,7 +1002,7 @@ export default function HomeScreen({ navigation, route }) {
                 pushRow();
             };
 
-            pushSection('Search Results', activeAssets);
+            pushSection(t('Search Results'), activeAssets);
 
             timelineDataRef.current = data;
             stickyHeaderIndicesRef.current = indices;
@@ -1076,7 +1073,7 @@ export default function HomeScreen({ navigation, route }) {
         stickyHeaderIndicesRef.current = indices;
 
         return { timelineData: data, stickyHeaderIndices: indices };
-    }, [activeAssets, isSearching, searchQuery, searchTokens]);
+    }, [activeAssets, isSearching, searchQuery, searchTokens, formatDateHeader, t]);
 
     const getItemLayout = useCallback((data, index) => {
         const item = data ? data[index] : null;
@@ -1435,7 +1432,6 @@ export default function HomeScreen({ navigation, route }) {
             setLoading(false);
             logSinceAppStartOnce('time_to_view', { assets: cumulativeLocalAssets.length });
             setSyncing(true);
-            setSyncProgress({ message: 'Checking your library…' });
             setShowScanHint(false);
             if (scanHintTimer.current) clearTimeout(scanHintTimer.current);
             scanHintTimer.current = setTimeout(() => {
@@ -1511,7 +1507,6 @@ export default function HomeScreen({ navigation, route }) {
                         completedScanHasNoUploads = mergedAssets.every(asset => asset.status !== 'local');
                     }
                     setSyncing(false);
-                    setSyncProgress(null);
                     setShowScanHint(false);
                     if (scanHintTimer.current) { clearTimeout(scanHintTimer.current); scanHintTimer.current = null; }
 
@@ -1604,6 +1599,7 @@ export default function HomeScreen({ navigation, route }) {
     });
 
     const RenderAsset = memo(function RenderAsset({ asset, globalIndex, navigation, debugMode, currentAssetId, activeAssetIds, activeLoadRef, source, serverEpoch }) {
+        const { t, locale } = useLanguage();
         const loadStartTime = useRef(0);
         // Only used as fallback if local video thumbnail decoding fails (e.g. WeChat codec)
         const [useRemoteFallback, setUseRemoteFallback] = useState(false);
@@ -1621,7 +1617,7 @@ export default function HomeScreen({ navigation, route }) {
             if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
         }, []);
 
-        const matchLabel = searchMatchLabel(asset);
+        const matchLabel = searchMatchLabel(asset, t, locale);
         let thumbnailUri = safeUri(asset.uri, asset.mediaType);
         // For synced videos: build remote preview URL to use only on onError
         const remoteFallbackUri = (asset.status === 'synced' && asset.mediaType === 'video' && asset.hash)
@@ -1732,7 +1728,7 @@ export default function HomeScreen({ navigation, route }) {
                 {asset.isOcrMatch ? (
                     <View style={styles.ocrBadge}>
                         <ScanText color="#fff" size={10} style={{ marginRight: 2 }} />
-                        <Text style={styles.ocrBadgeText}>Text Match</Text>
+                        <Text style={styles.ocrBadgeText}>{t('Text Match')}</Text>
                     </View>
                 ) : null}
                 {asset.mediaType === 'video' ? (
@@ -1894,9 +1890,9 @@ export default function HomeScreen({ navigation, route }) {
     // reachable via "Details" for anyone who needs to report it.
     const friendlyError = useMemo(() => {
         if (!error) return null;
-        if (/401|unauthoriz/i.test(error)) return 'Your session expired — please log in again.';
-        return 'Something went wrong while checking your library.';
-    }, [error]);
+        if (/401|unauthoriz/i.test(error)) return t('Your session expired — please log in again.');
+        return t('Something went wrong while checking your library.');
+    }, [error, t]);
 
     const flashListExtraData = useMemo(() => ({
         isScrubbing,
@@ -1913,7 +1909,7 @@ export default function HomeScreen({ navigation, route }) {
         return (
             <View style={styles.onThisDayContainer}>
                 <View style={styles.onThisDayHeaderRow}>
-                    <Text style={styles.onThisDayTitle}>On This Day</Text>
+                    <Text style={styles.onThisDayTitle}>{t('On This Day')}</Text>
                 </View>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.onThisDayScrollContent}>
                     {onThisDayAssets.map((asset, index) => (
@@ -1972,7 +1968,7 @@ export default function HomeScreen({ navigation, route }) {
             <View style={styles.suggestionsContent}>
                 {locations.length > 0 && (
                     <View style={styles.suggestionSection}>
-                        <Text style={styles.suggestionSectionHeader}>Locations</Text>
+                        <Text style={styles.suggestionSectionHeader}>{t('Locations')}</Text>
                         {locations.map((item) => (
                             <TouchableOpacity key={item.id} style={styles.suggestionItem} onPress={() => selectSuggestion(item)}>
                                 <MapPin size={16} color="#007AFF" style={styles.suggestionIcon} />
@@ -1984,7 +1980,7 @@ export default function HomeScreen({ navigation, route }) {
 
                 {times.length > 0 && (
                     <View style={styles.suggestionSection}>
-                        <Text style={styles.suggestionSectionHeader}>Time</Text>
+                        <Text style={styles.suggestionSectionHeader}>{t('Time')}</Text>
                         {times.map((item) => (
                             <TouchableOpacity key={item.id} style={styles.suggestionItem} onPress={() => selectSuggestion(item)}>
                                 <Calendar size={16} color="#007AFF" style={styles.suggestionIcon} />
@@ -1996,7 +1992,7 @@ export default function HomeScreen({ navigation, route }) {
 
                 {semantics.length > 0 && (
                     <View style={styles.suggestionSection}>
-                        <Text style={styles.suggestionSectionHeader}>Scenes & Objects</Text>
+                        <Text style={styles.suggestionSectionHeader}>{t('Scenes & Objects')}</Text>
                         {semantics.map((item) => (
                             <TouchableOpacity key={item.id} style={styles.suggestionItem} onPress={() => selectSuggestion(item)}>
                                 <Search size={16} color="#007AFF" style={styles.suggestionIcon} />
@@ -2050,6 +2046,9 @@ export default function HomeScreen({ navigation, route }) {
                                         if (token.type === 'location') prefix = '📍 ';
                                         else if (token.type === 'time') prefix = '📅 ';
                                         else if (token.type === 'semantic') prefix = '🔍 ';
+                                        const tagLabel = token.type !== 'location' && TAGS_BY_QUERY.get(token.value);
+                                        const translated = tagLabel && t(tagLabel);
+                                        const label = translated && translated !== tagLabel ? translated : token.value;
                                         
                                         return (
                                             <TouchableOpacity 
@@ -2058,7 +2057,7 @@ export default function HomeScreen({ navigation, route }) {
                                                 onPress={() => removeToken(token.id)}
                                                 activeOpacity={0.7}
                                             >
-                                                <Text style={styles.tokenChipText}>{prefix}{token.value}</Text>
+                                                <Text style={styles.tokenChipText}>{prefix}{label}</Text>
                                                 <View style={styles.tokenChipClose}>
                                                     <X size={10} color="#007AFF" />
                                                 </View>
@@ -2069,7 +2068,7 @@ export default function HomeScreen({ navigation, route }) {
                             )}
                             <TextInput
                                 style={styles.searchInput}
-                                placeholder={searchTokens.length > 0 ? "" : "Search (e.g. cat 2023)..."}
+                                placeholder={searchTokens.length > 0 ? '' : t('Search (e.g. cat 2023)...')}
                                 placeholderTextColor="#8E8E93"
                                 value={searchQuery}
                                 onChangeText={setSearchQuery}
@@ -2102,7 +2101,7 @@ export default function HomeScreen({ navigation, route }) {
                             }} 
                             style={styles.cancelButton}
                         >
-                            <Text style={styles.cancelButtonText}>Cancel</Text>
+                            <Text style={styles.cancelButtonText}>{t('Cancel')}</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -2125,7 +2124,7 @@ export default function HomeScreen({ navigation, route }) {
                                         onPress={() => handleTagPress(tag)}
                                     >
                                         <Text style={[styles.tagText, isActive && styles.tagTextActive]}>
-                                            {tag.label}
+                                            📅 {t(tag.label)}
                                         </Text>
                                     </TouchableOpacity>
                                 );
@@ -2150,7 +2149,7 @@ export default function HomeScreen({ navigation, route }) {
                                         onPress={() => handleTagPress(semanticTag)}
                                     >
                                         <Text style={[styles.tagText, isActive && styles.tagTextActive]}>
-                                            {semanticTag.label}
+                                            {semanticTag.icon} {t(semanticTag.label)}
                                         </Text>
                                     </TouchableOpacity>
                                 );
@@ -2163,17 +2162,20 @@ export default function HomeScreen({ navigation, route }) {
                     <View style={{ flex: 1 }}>
                         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>Lomorage</Text>
                         <Text style={styles.subtitle}>
-                            {`${assets.length} items${syncing ? ` • ${syncProgress?.message || 'Checking your library…'}` : isOfflineError ? ' • Server offline' : error ? ' • Error' : ''}`}
+                            {t('{{count}} items', { count: assets.length.toLocaleString(locale) })}
+                            {syncing ? ` • ${t('Checking your library…')}` : isOfflineError ? ` • ${t('Server offline')}` : error ? ` • ${t('Error')}` : ''}
                         </Text>
                         {syncing && showScanHint ? (
-                            <Text style={styles.progressText}>First-time setup can take a few minutes</Text>
+                            <Text style={styles.progressText}>{t('First-time setup can take a few minutes')}</Text>
                         ) : null}
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         {syncing ? <ActivityIndicator size="small" color="#007AFF" style={{ marginRight: 10 }} /> : null}
                         
                         {(backupState.totalCount > 0 || backupState.isBackingUp) && (
-                            <TouchableOpacity 
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel={t('Backup Status')}
                                 onPress={() => setBottomSheetVisible(true)} 
                                 style={{ marginRight: 15, width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }}
                             >
@@ -2191,18 +2193,18 @@ export default function HomeScreen({ navigation, route }) {
                         )}
 
                         {!liteMode && (
-                            <TouchableOpacity onPress={() => setIsSearching(true)} style={{ marginRight: 15, padding: 4 }}>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Search')} onPress={() => setIsSearching(true)} style={{ marginRight: 15, padding: 4 }}>
                                 <Search size={24} color="#333" />
                             </TouchableOpacity>
                         )}
 
                         {!liteMode && (
-                            <TouchableOpacity onPress={() => navigation.navigate('PhotoMap')} style={{ marginRight: 15, padding: 4 }}>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Photo Map')} onPress={() => navigation.navigate('PhotoMap')} style={{ marginRight: 15, padding: 4 }}>
                                 <MapPin size={24} color="#333" />
                             </TouchableOpacity>
                         )}
 
-                        <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={styles.settingsButton}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Settings')} onPress={() => navigation.navigate('Settings')} style={styles.settingsButton}>
                             <SettingsIcon size={24} color="#333" />
                         </TouchableOpacity>
                     </View>
@@ -2218,22 +2220,22 @@ export default function HomeScreen({ navigation, route }) {
                     </View>
                     {permissionStatus === 'priming' ? (
                         <>
-                            <Text style={styles.permissionTitle}>Access your photos</Text>
+                            <Text style={styles.permissionTitle}>{t('Access your photos')}</Text>
                             <Text style={styles.permissionText}>
-                                Lomorage needs to see your photo library to back it up to your own server. Nothing uploads until you allow it, and it never leaves your server.
+                                {t('Lomorage needs to see your photo library to back it up to your own server. Nothing uploads until you allow it, and it never leaves your server.')}
                             </Text>
                             <TouchableOpacity style={styles.button} onPress={() => loadAndSync(true)}>
-                                <Text style={styles.buttonText}>Continue</Text>
+                                <Text style={styles.buttonText}>{t('Continue')}</Text>
                             </TouchableOpacity>
                         </>
                     ) : (
                         <>
-                            <Text style={styles.permissionTitle}>Photo access is off</Text>
+                            <Text style={styles.permissionTitle}>{t('Photo access is off')}</Text>
                             <Text style={styles.permissionText}>
-                                Lomorage can&apos;t back up your photos without access to your library. Turn it on in Settings, then come back here.
+                                {t('Lomorage can\'t back up your photos without access to your library. Turn it on in Settings, then come back here.')}
                             </Text>
                             <TouchableOpacity style={styles.button} onPress={() => Linking.openSettings()}>
-                                <Text style={styles.buttonText}>Open Settings</Text>
+                                <Text style={styles.buttonText}>{t('Open Settings')}</Text>
                             </TouchableOpacity>
                         </>
                     )}
@@ -2245,21 +2247,21 @@ export default function HomeScreen({ navigation, route }) {
                     <View style={styles.offlineBanner}>
                         <WifiOff size={16} color="#5B7290" />
                         <View style={{ flex: 1, marginLeft: 10 }}>
-                            <Text style={styles.offlineTitle}>Can&apos;t reach your server</Text>
-                            <Text style={styles.offlineSubtext}>Your local photos are safe on this phone — we&apos;ll keep backing up automatically once it&apos;s back.</Text>
+                            <Text style={styles.offlineTitle}>{t('Can\'t reach your server')}</Text>
+                            <Text style={styles.offlineSubtext}>{t('Your local photos are safe on this phone — we\'ll keep backing up automatically once it\'s back.')}</Text>
                         </View>
                         <TouchableOpacity onPress={() => loadAndSync()} style={styles.offlineRetryButton}>
-                            <Text style={styles.offlineRetryText}>Retry</Text>
+                            <Text style={styles.offlineRetryText}>{t('Retry')}</Text>
                         </TouchableOpacity>
                     </View>
                 ) : (
                     <View style={styles.errorBanner}>
                         <Text style={styles.errorText} numberOfLines={1}>{friendlyError}</Text>
-                        <TouchableOpacity onPress={() => Alert.alert('Error details', error)} style={{ marginLeft: 10, paddingVertical: 6 }}>
-                            <Text style={[styles.retryText, { color: '#D32F2F' }]}>Details</Text>
+                        <TouchableOpacity onPress={() => Alert.alert(t('Error details'), error)} style={{ marginLeft: 10, paddingVertical: 6 }}>
+                            <Text style={[styles.retryText, { color: '#D32F2F' }]}>{t('Details')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => loadAndSync()} style={styles.retryButton}>
-                            <Text style={styles.retryText}>Retry</Text>
+                            <Text style={styles.retryText}>{t('Retry')}</Text>
                         </TouchableOpacity>
                     </View>
                 )
@@ -2268,7 +2270,7 @@ export default function HomeScreen({ navigation, route }) {
             {(loading && assets.length === 0) ? (
                 <View style={styles.centered}>
                     <ActivityIndicator size="large" color="#007AFF" />
-                    <Text style={styles.loadingText}>Loading your gallery...</Text>
+                    <Text style={styles.loadingText}>{t('Loading your gallery...')}</Text>
                 </View>
             ) : (
                 <View 
@@ -2290,15 +2292,16 @@ export default function HomeScreen({ navigation, route }) {
                     )}
                     {!freeUpSpaceInfo.visible && firstBackupPending && !isSearching && (
                         <FirstBackupCard
+                            t={t}
                             styles={styles}
                             onOpen={() => setFirstBackupProgressVisible(true)}
                         />
                     )}
                     {!freeUpSpaceInfo.visible && !firstBackupPending && showAiTip && !isSearching && (
-                        <AiIndexingTipBanner styles={styles} onDismiss={dismissAiTip} />
+                        <AiIndexingTipBanner styles={styles} onDismiss={dismissAiTip} t={t} />
                     )}
                     {!freeUpSpaceInfo.visible && !firstBackupPending && !showAiTip && showBatteryTip && !isSearching && (
-                        <BatteryOptimizationTipBanner styles={styles} onOpenSettings={openBatterySettings} onDismiss={dismissBatteryTip} />
+                        <BatteryOptimizationTipBanner styles={styles} onOpenSettings={openBatterySettings} onDismiss={dismissBatteryTip} t={t} />
                     )}
                     {freeUpSpaceInfo.visible && !isSearching && (
                         <SwipeableBanner
@@ -2345,10 +2348,10 @@ export default function HomeScreen({ navigation, route }) {
                                 {isSearchLoading ? (
                                     <View style={{ alignItems: 'center' }}>
                                         <ActivityIndicator size="small" color="#007AFF" style={{ marginBottom: 8 }} />
-                                        <Text style={{ color: '#8e8e93', fontSize: 14 }}>Searching...</Text>
+                                        <Text style={{ color: '#8e8e93', fontSize: 14 }}>{t('Searching...')}</Text>
                                     </View>
                                 ) : (
-                                    <Text style={{ color: '#8e8e93', fontSize: 15 }}>No photos found.</Text>
+                                    <Text style={{ color: '#8e8e93', fontSize: 15 }}>{t('No photos found.')}</Text>
                                 )}
                             </View>
                         }
@@ -2387,8 +2390,8 @@ export default function HomeScreen({ navigation, route }) {
             >
                 <View style={styles.firstBackupProgressScreen}>
                     <View style={styles.firstBackupProgressHeader}>
-                        <Text style={styles.firstBackupProgressHeaderTitle}>First Backup</Text>
-                        <TouchableOpacity onPress={() => setFirstBackupProgressVisible(false)} style={styles.firstBackupCloseButton}>
+                        <Text style={styles.firstBackupProgressHeaderTitle}>{t('First Backup')}</Text>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Close')} onPress={() => setFirstBackupProgressVisible(false)} style={styles.firstBackupCloseButton}>
                             <X size={24} color="#1C1C1E" />
                         </TouchableOpacity>
                     </View>
@@ -2399,39 +2402,42 @@ export default function HomeScreen({ navigation, route }) {
                         </View>
                         <Text style={styles.firstBackupProgressTitle}>
                             {backupState.isPaused
-                                ? 'Your backup is paused'
+                                ? t('Your backup is paused')
                                 : backupState.totalCount > 0
-                                    ? 'Keep Lomorage open'
-                                    : 'Preparing your first backup'}
+                                    ? t('Keep Lomorage open')
+                                    : t('Preparing your first backup')}
                         </Text>
                         <Text style={styles.firstBackupProgressGuidance}>
-                            Switching apps pauses backup on iPhone. Leave this screen open while you&apos;re on Wi-Fi, preferably with your charger connected.
+                            {t('Switching apps pauses backup on iPhone. Leave this screen open while you\'re on Wi-Fi, preferably with your charger connected.')}
                         </Text>
 
                         <Text style={styles.firstBackupProgressCount}>
                             {backupState.totalCount > 0
-                                ? `${backupState.completedCount || 0} of ${backupState.totalCount} uploaded`
-                                : 'Finding photos to back up…'}
+                                ? t('{{done}} of {{total}} uploaded', {
+                                    done: (backupState.completedCount || 0).toLocaleString(locale),
+                                    total: backupState.totalCount.toLocaleString(locale),
+                                })
+                                : t('Finding photos to back up…')}
                         </Text>
                         <View style={styles.firstBackupProgressTrack}>
                             <View style={[styles.firstBackupProgressFill, { width: `${backupState.totalCount > 0 ? smoothOverallProgress * 100 : 0}%` }]} />
                         </View>
                         <Text style={styles.firstBackupProgressPercent}>
-                            {backupState.totalCount > 0 ? `${Math.round(smoothOverallProgress * 100)}%` : 'Preparing…'}
+                            {backupState.totalCount > 0 ? `${Math.round(smoothOverallProgress * 100)}%` : t('Preparing…')}
                         </Text>
 
                         <View style={styles.firstBackupChecklist}>
-                            <Text style={styles.firstBackupChecklistItem}>① Stay connected to Wi-Fi</Text>
-                            <Text style={styles.firstBackupChecklistItem}>② Plug in your charger</Text>
-                            <Text style={styles.firstBackupChecklistItem}>③ Keep Lomorage open overnight</Text>
+                            <Text style={styles.firstBackupChecklistItem}>{t('① Stay connected to Wi-Fi')}</Text>
+                            <Text style={styles.firstBackupChecklistItem}>{t('② Plug in your charger')}</Text>
+                            <Text style={styles.firstBackupChecklistItem}>{t('③ Keep Lomorage open overnight')}</Text>
                         </View>
 
                         {backupState.isPaused ? (
                             <TouchableOpacity style={styles.firstBackupPrimaryButton} onPress={() => AutoBackupManager.resume()}>
-                                <Text style={styles.firstBackupPrimaryButtonText}>Resume backup</Text>
+                                <Text style={styles.firstBackupPrimaryButtonText}>{t('Resume backup')}</Text>
                             </TouchableOpacity>
                         ) : (
-                            <Text style={styles.firstBackupReassurance}>Lomorage will keep this screen awake and request extra background time from iOS while your first backup runs.</Text>
+                            <Text style={styles.firstBackupReassurance}>{t('Lomorage will keep this screen awake and request extra background time from iOS while your first backup runs.')}</Text>
                         )}
                     </View>
                 </View>
@@ -2442,8 +2448,8 @@ export default function HomeScreen({ navigation, route }) {
                     <TouchableOpacity style={styles.bottomSheetDismissArea} onPress={() => setBottomSheetVisible(false)} />
                     <View style={styles.bottomSheetContainer}>
                         <View style={styles.bottomSheetHeaderModal}>
-                            <Text style={styles.bottomSheetTitle}>Backup Status</Text>
-                            <TouchableOpacity onPress={() => setBottomSheetVisible(false)} style={{ padding: 4 }}>
+                            <Text style={styles.bottomSheetTitle}>{t('Backup Status')}</Text>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Close')} onPress={() => setBottomSheetVisible(false)} style={{ padding: 4 }}>
                                 <X size={24} color="#333" />
                             </TouchableOpacity>
                         </View>
@@ -2452,37 +2458,46 @@ export default function HomeScreen({ navigation, route }) {
                             <View style={{ flex: 1 }}>
                                 <Text style={styles.bottomSheetSummaryText}>
                                     {backupState.isPaused
-                                        ? `⏸ Paused${backupState.pauseReason ? ` — ${backupState.pauseReason}` : ''}`
+                                        ? (backupState.pauseReason
+                                            ? t('⏸ Paused — {{reason}}', { reason: describeBackupPause(backupState.pauseReason, t) })
+                                            : t('⏸ Paused'))
                                         : backupState.pendingCount > 0
                                             ? (backupState.totalCount > 0
-                                                ? `☁️ Backing up ${backupState.totalCount - backupState.pendingCount} of ${backupState.totalCount} photos`
-                                                : `☁️ Backing up… ${Math.round(smoothOverallProgress * 100)}%`)
-                                            : 'Backup complete'}
+                                                ? t('☁️ Backing up {{done}} of {{total}} photos', {
+                                                    done: (backupState.totalCount - backupState.pendingCount).toLocaleString(locale),
+                                                    total: backupState.totalCount.toLocaleString(locale),
+                                                })
+                                                : t('☁️ Backing up… {{percent}}%', { percent: Math.round(smoothOverallProgress * 100) }))
+                                            : t('Backup complete')}
                                 </Text>
                                 {backupState.isPaused ? (
                                     <Text style={{ fontSize: 13, color: backupState.retryMessage ? '#FF3B30' : '#888', marginTop: 4 }}>
-                                        {backupState.retryMessage || `${backupState.pendingCount} photo${backupState.pendingCount === 1 ? '' : 's'} waiting`}
+                                        {backupState.retryMessage
+                                            ? describeBackupPause(backupState.retryMessage, t)
+                                            : t(backupState.pendingCount === 1 ? '{{count}} photo waiting' : '{{count}} photos waiting', {
+                                                count: backupState.pendingCount.toLocaleString(locale),
+                                            })}
                                     </Text>
                                 ) : backupState.pendingCount > 0 ? (
                                     <Text style={{ fontSize: 13, color: '#888', marginTop: 4 }}>
-                                        Keeping your originals safe on your Lomorage server
+                                        {t('Keeping your originals safe on your Lomorage server')}
                                     </Text>
                                 ) : (
                                     <TouchableOpacity
                                         onPress={() => { setBottomSheetVisible(false); navigation.navigate('BackupSummary'); }}
                                         accessibilityRole="button"
                                     >
-                                        <Text style={{ fontSize: 14, color: '#007AFF', marginTop: 6 }}>See what&apos;s safe on your computer ›</Text>
+                                        <Text style={{ fontSize: 14, color: '#007AFF', marginTop: 6 }}>{t('See what\'s safe on your computer ›')}</Text>
                                     </TouchableOpacity>
                                 )}
                             </View>
                             {backupState.pendingCount > 0 && (
                                 backupState.isPaused ? (
-                                    <TouchableOpacity onPress={() => AutoBackupManager.resume()} style={styles.playPauseBtn}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Resume backup')} onPress={() => AutoBackupManager.resume()} style={styles.playPauseBtn}>
                                         <PlayCircle size={28} color="#007AFF" />
                                     </TouchableOpacity>
                                 ) : (
-                                    <TouchableOpacity onPress={() => AutoBackupManager.pause()} style={styles.playPauseBtn}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Pause backup')} onPress={() => AutoBackupManager.pause()} style={styles.playPauseBtn}>
                                         <PauseCircle size={28} color="#007AFF" />
                                     </TouchableOpacity>
                                 )
@@ -2515,10 +2530,10 @@ export default function HomeScreen({ navigation, route }) {
                                 );
                             })}
                             {(!backupState.activeAssetIds || backupState.activeAssetIds.length === 0) && !backupState.isPaused && backupState.pendingCount > 0 && (
-                                <Text style={styles.emptyStateText}>Preparing uploads...</Text>
+                                <Text style={styles.emptyStateText}>{t('Preparing uploads...')}</Text>
                             )}
                             {backupState.totalCount > 0 && backupState.pendingCount === 0 && (
-                                <Text style={styles.emptyStateText}>All items are safely backed up to Lomorage.</Text>
+                                <Text style={styles.emptyStateText}>{t('All items are safely backed up to Lomorage.')}</Text>
                             )}
                         </Animated.ScrollView>
                     </View>
@@ -2540,10 +2555,10 @@ export default function HomeScreen({ navigation, route }) {
                         )}
                         <Text style={styles.aiPillText} numberOfLines={1}>
                             {aiStatus.isProcessing
-                                ? (aiStatus.message || 'Making your photos searchable…')
-                                : 'Search index up to date'}
+                                ? describeAiStatus(aiStatus, t, locale)
+                                : t('Search index up to date')}
                         </Text>
-                        {aiStatus.isProcessing && <ChevronRight size={14} color="rgba(255,255,255,0.6)" style={{ marginLeft: 4 }} />}
+                        {aiStatus.isProcessing && <DirectionalIcon icon={ChevronRight} size={14} color="rgba(255,255,255,0.6)" style={{ marginLeft: 4 }} />}
                     </TouchableOpacity>
                 </Animated.View>
             )}
