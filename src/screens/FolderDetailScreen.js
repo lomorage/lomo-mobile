@@ -2,13 +2,14 @@ import { useLanguage } from '../i18n/LanguageContext';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions, DeviceEventEmitter, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import { Folder, Users, Image as ImageIcon, CheckCircle, Circle, Trash2, Combine } from 'lucide-react-native';
-
-const { width } = Dimensions.get('window');
+import { Folder, Users, CheckCircle, Circle, Trash2, Combine } from 'lucide-react-native';
+import AlbumCover from '../components/AlbumCover';
 import RemoteAlbumService from '../services/RemoteAlbumService';
 import { buildImageDataUri } from '../utils/base64Image';
+
+const { width } = Dimensions.get('window');
 
 // Memoized so that selecting one face card doesn't force every other visible
 // card to re-render. Without this, changing `selectedIds` re-runs the whole
@@ -78,26 +79,14 @@ const FaceCard = React.memo(function FaceCard({ album, isSelected, selectionMode
     );
 });
 
-// Same rationale as FaceCard: keeps the cover Image's source object identity
-// stable across unrelated re-renders of the parent list.
 const AlbumRow = React.memo(function AlbumRow({ album, onPress }) {
     const { t } = useLanguage();
-    const coverSource = useMemo(() => {
-        const uri = buildImageDataUri(album.info.coverImage);
-        return uri ? { uri } : null;
-    }, [album.info.coverImage]);
     const count = album.info && album.info.count ? album.info.count : 0;
 
     return (
         <TouchableOpacity style={styles.listRow} onPress={() => onPress(album)}>
             <View style={styles.listCoverContainer}>
-                {coverSource ? (
-                    <Image source={coverSource} style={styles.coverImage} contentFit="cover" cachePolicy="memory" recyclingKey={String(album.info.id)} />
-                ) : (
-                    <View style={[styles.placeholderCover, { backgroundColor: '#F5F5F5' }]}>
-                        <ImageIcon color="#8E8E93" size={28} strokeWidth={1.5} />
-                    </View>
-                )}
+                <AlbumCover album={album.info} imageStyle={styles.coverImage} placeholderStyle={styles.placeholderCover} />
             </View>
             <View style={styles.infoContainer}>
                 <Text style={styles.titleText} numberOfLines={1}>{album.name}</Text>
@@ -133,6 +122,19 @@ export default function FolderDetailScreen() {
             }
         }
     }, [folderPath]);
+
+    useFocusEffect(useCallback(() => {
+        if (isFacesFolder) return;
+        const controller = new AbortController();
+        RemoteAlbumService.getAlbumsHierarchy({
+            groupId: 'FolderDetail', nullOnError: true, signal: controller.signal,
+        }).then(root => {
+            if (!controller.signal.aborted && root) {
+                setItems(root.getCollectionByPath(folderPath)?.getItems() ?? []);
+            }
+        });
+        return () => controller.abort();
+    }, [folderPath, isFacesFolder]));
 
     useEffect(() => {
         loadFolderItems();

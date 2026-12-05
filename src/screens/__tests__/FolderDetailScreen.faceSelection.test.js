@@ -3,6 +3,8 @@ import renderer, { act } from 'react-test-renderer';
 import { Alert, TouchableOpacity, Text, View } from 'react-native';
 import { LomoCollection, LomoAlbum } from '../../models/LomoCollection';
 
+jest.mock('../../components/AlbumCover', () => () => null);
+
 jest.mock('expo-image', () => {
   const React = require('react');
   const { View } = require('react-native');
@@ -33,6 +35,7 @@ jest.mock('lucide-react-native', () => {
 
 const mockNavigate = { push: jest.fn(), canGoBack: jest.fn(() => true), goBack: jest.fn() };
 jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: require('react').useEffect,
   useNavigation: () => mockNavigate,
   useRoute: () => ({ params: { folderName: 'Faces', folderPath: 'Faces' } }),
 }));

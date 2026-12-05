@@ -94,7 +94,7 @@ class RemoteAlbumService {
   }
 
   /**
-   * Retrieves all assets inside a specific album.
+   * Retrieves the first page of assets inside a specific album.
    * @param {string} albumId - The ID of the album.
    * @param {Object} options - Options like { priority, groupId }
    * @returns {Promise<Array>} Array of asset hashes.
@@ -114,7 +114,8 @@ class RemoteAlbumService {
         skipAutoProbe: true,
         timeout: 10000,
         priority: options.priority ?? 1,
-        groupId: options.groupId ?? 'AlbumDetail'
+        groupId: options.groupId ?? 'AlbumDetail',
+        signal: options.signal,
       });
       const data = response.data || [];
       // API returns array of objects { Name, Hash } or strings depending on version/params
