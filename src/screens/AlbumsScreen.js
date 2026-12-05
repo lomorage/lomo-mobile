@@ -1,16 +1,14 @@
 import { useLanguage } from '../i18n/LanguageContext';
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Dimensions, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, DeviceEventEmitter } from 'react-native';
-import { Image } from 'expo-image';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, DeviceEventEmitter } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import { Folder, Users, Image as ImageIcon, Plus, Copy } from 'lucide-react-native';
 import RemoteAlbumService from '../services/RemoteAlbumService';
 import NetworkQueue from '../services/NetworkQueue';
-import { buildImageDataUri } from '../utils/base64Image';
 import { useSettings } from '../context/SettingsContext';
+import AlbumCover from '../components/AlbumCover';
 
-const { width } = Dimensions.get('window');
 const SPACING = 16;
 
 export default function AlbumsScreen() {
@@ -21,17 +19,25 @@ export default function AlbumsScreen() {
     const [promptState, setPromptState] = useState({ visible: false, action: 'create', albumId: null, text: '' });
     const navigation = useNavigation();
 
-    useEffect(() => {
-        loadAlbums();
+    const loadAlbums = React.useCallback(async () => {
+        try {
+            const rootCollection = await RemoteAlbumService.getAlbumsHierarchy({ priority: 1, groupId: 'Albums', nullOnError: true });
+            if (rootCollection) setCollection(rootCollection);
+        } catch (error) {
+            console.error('[AlbumsScreen] Failed to load albums', error);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
     useFocusEffect(
         React.useCallback(() => {
+            loadAlbums();
             // Clean up: when user leaves Albums tab, abort any pending Album requests
             return () => {
                 NetworkQueue.cancelGroup('Albums');
             };
-        }, [])
+        }, [loadAlbums])
     );
 
     useEffect(() => {
@@ -52,18 +58,6 @@ export default function AlbumsScreen() {
             sub2.remove();
         };
     }, []);
-
-    const loadAlbums = async () => {
-        setLoading(true);
-        try {
-            const rootCollection = await RemoteAlbumService.getAlbumsHierarchy({ priority: 1, groupId: 'Albums' });
-            setCollection(rootCollection);
-        } catch (error) {
-            console.error('[AlbumsScreen] Failed to load albums', error);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handleAlbumPress = (album, displayName) => {
         navigation.navigate('AlbumDetail', { albumId: album.info.id, albumName: displayName, fullPath: album.info.name });
@@ -180,7 +174,6 @@ export default function AlbumsScreen() {
         
         let count = 0;
         let isFaces = false;
-        let coverUri = null;
         
         if (isFolder) {
             count = (data.folders ? data.folders.size : 0) + (data.albums ? data.albums.size : 0);
@@ -188,7 +181,6 @@ export default function AlbumsScreen() {
         } else {
             count = data.info && data.info.count ? data.info.count : 0;
             isFaces = data.info && data.info.name && data.info.name.includes('/Faces/');
-            coverUri = buildImageDataUri(data.info && data.info.coverImage);
         }
 
         let displayName = data.name;
@@ -211,22 +203,11 @@ export default function AlbumsScreen() {
                             {isFaces ? <Users color="#007AFF" size={28} strokeWidth={1.5} /> : <Folder color="#8E8E93" size={28} strokeWidth={1.5} />}
                         </View>
                     ) : (
-                        coverUri ? (
-                            <Image
-                                source={{ uri: coverUri }}
-                                style={[styles.coverImage, { borderRadius: isFaces ? 30 : 8 }]}
-                                contentFit="cover"
-                                // Covers are base64 data: URIs embedded directly in the /album
-                                // response, not fetched over the network -- disk-caching them has
-                                // no benefit and was intermittently leaving some covers stuck blank.
-                                cachePolicy="memory"
-                                recyclingKey={String(data.info.id)}
-                            />
-                        ) : (
-                            <View style={[styles.placeholderCover, { backgroundColor: '#F5F5F5', borderRadius: isFaces ? 30 : 8 }]}>
-                                <ImageIcon color="#8E8E93" size={28} strokeWidth={1.5} />
-                            </View>
-                        )
+                        <AlbumCover
+                            album={data.info}
+                            imageStyle={isFaces ? [styles.coverImage, styles.faceCover] : styles.coverImage}
+                            placeholderStyle={isFaces ? [styles.placeholderCover, styles.faceCover] : styles.placeholderCover}
+                        />
                     )}
                 </View>
                 <View style={styles.infoContainer}>
@@ -385,10 +366,15 @@ const styles = StyleSheet.create({
     coverImage: {
         width: '100%',
         height: '100%',
+        borderRadius: 8,
+    },
+    faceCover: {
+        borderRadius: 30,
     },
     placeholderCover: {
         width: '100%',
         height: '100%',
+        borderRadius: 8,
         justifyContent: 'center',
         alignItems: 'center',
     },
