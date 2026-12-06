@@ -9,7 +9,7 @@ export function proEntryState({ liteMode, isLiteApp }) {
 // Features listed on the paywall, in the order shown.
 export const PRO_FEATURES = [
   { key: 'search', title: 'Smart search', detail: 'Find photos by what is in them, on your phone.' },
-  { key: 'map', title: 'Photo map', detail: 'Browse your photos by where they were taken.' },
+  { key: 'map', title: 'Photo Map', detail: 'Browse your photos by where they were taken.' },
   { key: 'faces', title: 'People', detail: 'Face albums for family and friends, built on your device.' },
   { key: 'ocr', title: 'Text in photos', detail: 'Pull text out of receipts, notes and screenshots.' },
   { key: 'duplicates', title: 'Duplicate cleanup', detail: 'Find and remove similar shots and bursts.' },

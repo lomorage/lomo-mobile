@@ -75,7 +75,7 @@ export class ProEntitlement {
     try {
       available = !!(await this._store.connect());
     } catch (e) {
-      this._set({ lastError: e?.message || String(e) });
+      this._set({ lastError: 'Google Play billing is not available on this device.' });
     }
     this._set({ storeAvailable: available });
     if (!available) return;
@@ -92,7 +92,7 @@ export class ProEntitlement {
       this._set({ product: product || null });
       return product || null;
     } catch (e) {
-      this._set({ lastError: e?.message || String(e) });
+      this._set({ lastError: 'Lomorage Pro is not available in Google Play yet.' });
       return null;
     }
   }
@@ -114,7 +114,7 @@ export class ProEntitlement {
     try {
       await this._store.acknowledge(purchase);
     } catch (e) {
-      this._set({ lastError: e?.message || String(e) });
+      this._set({ lastError: 'Purchase failed' });
     }
   }
 
@@ -164,7 +164,7 @@ export class ProEntitlement {
   handlePurchaseError(error) {
     const cancelled = error?.code === 'user-cancelled';
     const owned = error?.code === 'already-owned';
-    this._set({ busy: false, lastError: cancelled ? null : (error?.message || 'Purchase failed') });
+    this._set({ busy: false, lastError: cancelled ? null : 'Purchase failed' });
     // Play says the user already owns it (e.g. bought on another phone): restore it.
     if (owned) this.restore().catch(() => {});
   }

@@ -96,7 +96,7 @@ test('user cancel clears busy without an error; other errors are shown', async (
   expect(e.state.busy).toBe(false);
   expect(e.state.lastError).toBeNull();
   e.handlePurchaseError({ code: 'network-error', message: 'Network down' });
-  expect(e.state.lastError).toBe('Network down');
+  expect(e.state.lastError).toBe('Purchase failed');
 });
 
 test('already-owned error restores Pro', async () => {
