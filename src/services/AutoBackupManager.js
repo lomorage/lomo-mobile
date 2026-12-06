@@ -13,6 +13,7 @@ import { startKeepAlive, stopKeepAlive } from '../../modules/expo-background-kee
 import FirstBackupService, { FIRST_BACKUP_CHANGED_EVENT } from './FirstBackupService';
 import { logMetric, logSincePairedOnce } from '../utils/scaleMetrics';
 import { setLastBackupAt } from './backupHistory';
+import { logFirstBackupComplete } from './liteAnalytics';
 import { createTranslator } from '../i18n/messages';
 import { getPreferredLocale } from '../i18n/localePreference';
 
@@ -566,6 +567,7 @@ class AutoBackupManager {
                 logSincePairedOnce('time_to_full_backup', { uploaded: this.completedSessionCount });
             }
             if (this.completedSessionCount > 0) setLastBackupAt();
+            logFirstBackupComplete(uploaded).catch(() => {});
             if (remaining.length > 0 && !this.isPaused) {
                 this.syncQueueWithGallery();
             } else if (!this.isPaused) {

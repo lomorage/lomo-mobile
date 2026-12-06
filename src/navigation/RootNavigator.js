@@ -23,6 +23,8 @@ import AlbumsScreen from '../screens/AlbumsScreen';
 import FolderDetailScreen from '../screens/FolderDetailScreen';
 import AlbumDetailScreen from '../screens/AlbumDetailScreen';
 import DuplicatesScreen from '../screens/DuplicatesScreen';
+import PaywallScreen from '../screens/PaywallScreen';
+import { isLiteApp } from '../services/appFlavor';
 import AuthService from '../services/AuthService';
 import { setupLinkAction } from './setupLinkHelpers';
 import * as SecureStore from 'expo-secure-store';
@@ -262,6 +264,13 @@ function Navigation() {
                             component={ShowSignInCodeScreen}
                             options={{ headerShown: false }}
                         />
+                        {isLiteApp() && (
+                            <Stack.Screen
+                                name="Paywall"
+                                component={PaywallScreen}
+                                options={{ headerShown: false }}
+                            />
+                        )}
                     </Stack.Group>
                 )}
             </Stack.Navigator>

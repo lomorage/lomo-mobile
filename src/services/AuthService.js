@@ -5,6 +5,7 @@ import Argon2 from 'react-native-argon2';
 import { Alert, Platform, DeviceEventEmitter } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import NetworkQueue from './NetworkQueue';
+import { logLiteEvent, EV_SERVER_CONNECT_SUCCESS } from './liteAnalytics';
 
 axios.defaults.timeout = 60000; // Global 60s fallback to prevent native Java SocketTimeout popups
 NetworkQueue.setupInterceptors(axios);
@@ -521,6 +522,7 @@ class AuthService {
             await SecureStore.setItemAsync(SERVER_NAME_KEY, this.serverName);
         }
         await this.refreshSystemInfo();
+        logLiteEvent(EV_SERVER_CONNECT_SUCCESS, { method: 'login' }).catch(() => {});
         
         return true;
       } else {
