@@ -4,8 +4,9 @@ const SETTINGS = `pluginManagement {}\nplugins {}\nextensions.configure(com.face
 
 test('paid settings.gradle excludes the Lite-only modules once', () => {
   const out = excludeLiteOnlyModules(SETTINGS);
-  expect(out).toContain('expoAutolinking.exclude = ["expo-iap", "@react-native-firebase/analytics"]');
-  expect(out.indexOf('expoAutolinking.exclude')).toBeLessThan(out.indexOf('rnConfigCommand'));
+  // One name per exclude list (Expo joins lists into one argument).
+  expect(out).toContain('expoAutolinking.exclude = ["expo-iap"]\nexpoAutolinking.useExpoModules()');
+  expect(out).toContain('expoAutolinking.rnConfigCommand + ["--exclude", "@react-native-firebase/analytics"]');
   expect(excludeLiteOnlyModules(out)).toBe(out);
   expect(LITE_ONLY_MODULES).toEqual(['expo-iap', '@react-native-firebase/analytics']);
 });

@@ -14,18 +14,24 @@ const { withSettingsGradle, withAndroidManifest } = require('@expo/config-plugin
 // (iOS excludes expo-iap in package.json: Lite is Android-only.)
 const LITE_ONLY_MODULES = ['expo-iap', '@react-native-firebase/analytics'];
 const MARKER = '// withLiteFlavor: paid app links no Lite-only modules';
+const RN_LINE = 'ex.autolinkLibrariesFromCommand(expoAutolinking.rnConfigCommand)';
 
+// Two exclusions, because the two autolinkers are configured differently:
+// - expo-iap is an Expo module: expoAutolinking.exclude. Exactly one name: Expo 54's Gradle
+//   plugin joins a list into ONE space-separated argument, so a second name would silently
+//   exclude nothing.
+// - @react-native-firebase/analytics is a React Native module, linked through
+//   expoAutolinking.rnConfigCommand, which ignores expoAutolinking.exclude; the CLI's own
+//   --exclude flag is appended to that command instead.
 function excludeLiteOnlyModules(contents) {
   if (contents.includes(MARKER)) return contents;
-  const list = LITE_ONLY_MODULES.map((m) => `"${m}"`).join(', ');
-  const line = `${MARKER}\nexpoAutolinking.exclude = [${list}]\n`;
-  // Must come before React Native's autolinking reads expoAutolinking.rnConfigCommand
-  // (@react-native-firebase/analytics is linked through it), not just before useExpoModules().
-  const anchor = /^extensions\.configure\(com\.facebook\.react\.ReactSettingsExtension\)/m;
-  if (!anchor.test(contents) || !/^expoAutolinking\.useExpoModules\(\)/m.test(contents)) {
+  const anchor = /^expoAutolinking\.useExpoModules\(\)/m;
+  if (!anchor.test(contents) || !contents.includes(RN_LINE)) {
     throw new Error('withLiteFlavor: settings.gradle autolinking block not found');
   }
-  return contents.replace(anchor, (m) => `${line}${m}`);
+  return contents
+    .replace(RN_LINE, 'ex.autolinkLibrariesFromCommand(expoAutolinking.rnConfigCommand + ["--exclude", "@react-native-firebase/analytics"])')
+    .replace(anchor, (m) => `${MARKER}\nexpoAutolinking.exclude = ["expo-iap"]\n${m}`);
 }
 
 const LITE_ANALYTICS_META = {
