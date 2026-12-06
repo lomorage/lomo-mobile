@@ -19,9 +19,11 @@ function excludeLiteOnlyModules(contents) {
   if (contents.includes(MARKER)) return contents;
   const list = LITE_ONLY_MODULES.map((m) => `"${m}"`).join(', ');
   const line = `${MARKER}\nexpoAutolinking.exclude = [${list}]\n`;
-  const anchor = /^expoAutolinking\.useExpoModules\(\)/m;
-  if (!anchor.test(contents)) {
-    throw new Error('withLiteFlavor: expoAutolinking.useExpoModules() not found in settings.gradle');
+  // Must come before React Native's autolinking reads expoAutolinking.rnConfigCommand
+  // (@react-native-firebase/analytics is linked through it), not just before useExpoModules().
+  const anchor = /^extensions\.configure\(com\.facebook\.react\.ReactSettingsExtension\)/m;
+  if (!anchor.test(contents) || !/^expoAutolinking\.useExpoModules\(\)/m.test(contents)) {
+    throw new Error('withLiteFlavor: settings.gradle autolinking block not found');
   }
   return contents.replace(anchor, (m) => `${line}${m}`);
 }
