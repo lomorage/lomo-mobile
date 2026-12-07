@@ -1,6 +1,11 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { LITE_MODE_KEY } from '../services/liteMode';
+import { isLiteApp } from '../services/appFlavor';
+import { getProEntitlement } from '../services/proEntitlement';
+
+// Lomorage Lite (com.wtao.lomo.lite): Lite mode is on until Pro is bought; no user switch.
+const LITE_APP = isLiteApp();
 
 // Required lazily, like AIService below: this pulls in native modules.
 async function startModelDownload(liteMode) {
@@ -33,6 +38,10 @@ export function SettingsProvider({ children }) {
     const [aiChargingOnly, setAIChargingOnly] = useState(true);
     const [aiEnabled, setAiEnabled] = useState(true);
     const [liteMode, setLiteMode] = useState(false);
+    // Lite app only: whether the one-time Pro unlock is owned (proEntitlement.js).
+    const [isPro, setIsPro] = useState(false);
+    const [proLoaded, setProLoaded] = useState(false);
+    const effectiveLiteMode = LITE_APP ? !isPro : liteMode;
     const [faceDryRun, setFaceDryRun] = useState(true);
     // True while an existing (pre-fix) install still needs the one-time
     // "face clustering is now on — index your library?" prompt answered.
@@ -46,6 +55,36 @@ export function SettingsProvider({ children }) {
     useEffect(() => {
         loadSettings();
     }, []);
+
+    useEffect(() => {
+        if (!LITE_APP) return undefined;
+        const entitlement = getProEntitlement();
+        setIsPro(entitlement.isPro);
+        setProLoaded(entitlement.state.loaded);
+        const unsubscribe = entitlement.subscribe((state) => {
+            setIsPro(state.isPro);
+            setProLoaded(state.loaded);
+        });
+        entitlement.init().catch(e => console.warn('[SettingsContext] billing init failed:', e?.message));
+        return unsubscribe;
+    }, []);
+
+    // Lite app: buying Pro lifts Lite mode, so start the AI work the paid app's
+    // "Lite mode off" switch would start.
+    const wasPro = React.useRef(null);
+    useEffect(() => {
+        if (!LITE_APP || isLoading || !proLoaded) return;
+        const before = wasPro.current;
+        wasPro.current = isPro;
+        if (before !== false || !isPro || !aiEnabled) return;
+        const AIService = require('../services/AIService').default;
+        startModelDownload(false).catch(e => console.warn('[SettingsContext] AI model download failed:', e.message));
+        (async () => {
+            await AIService.processLocalEmbeddings(30);
+            await AIService.syncEmbeddings();
+        })().catch(e => console.warn('[SettingsContext] AI sync failed:', e.message));
+        if (remoteAIProcessingEnabled) AIService.registerBackgroundSync();
+    }, [isPro, isLoading, proLoaded]);
 
     const loadSettings = async () => {
         try {
@@ -321,7 +360,7 @@ export function SettingsProvider({ children }) {
             if (newValue) {
                 // The AI models aren't bundled; start fetching them now (on Wi-Fi when the
                 // user asked for Wi-Fi only; otherwise the Settings row offers a manual button).
-                startModelDownload(liteMode).catch(e => console.warn('[SettingsContext] AI model download failed:', e.message));
+                startModelDownload(effectiveLiteMode).catch(e => console.warn('[SettingsContext] AI model download failed:', e.message));
                 (async () => {
                     await AIService.processLocalEmbeddings(30);
                     await AIService.syncEmbeddings();
@@ -339,6 +378,7 @@ export function SettingsProvider({ children }) {
 
     // Lite mode keeps the AI choice untouched and just stops AI work while it's on.
     const toggleLiteMode = async () => {
+        if (LITE_APP) return; // Lite app: Lite mode follows the Pro purchase, not a switch.
         try {
             const newValue = !liteMode;
             await SecureStore.setItemAsync(LITE_MODE_KEY, newValue.toString());
@@ -460,10 +500,13 @@ export function SettingsProvider({ children }) {
             aiChargingOnly,
             toggleAIChargingOnly,
             // Effective value: AI features are off while Lite mode is on.
-            aiEnabled: aiEnabled && !liteMode,
+            aiEnabled: aiEnabled && !effectiveLiteMode,
             toggleAIEnabled,
-            liteMode,
+            liteMode: effectiveLiteMode,
             toggleLiteMode,
+            // Lomorage Lite app (com.wtao.lomo.lite) and whether its Pro unlock is owned.
+            isLiteApp: LITE_APP,
+            isPro,
             faceDryRun,
             updateFaceDryRun,
             faceDryRunMigrationNeeded,

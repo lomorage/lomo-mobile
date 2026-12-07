@@ -175,6 +175,8 @@ export default function SettingsScreen({ navigation, route }) {
         toggleAIEnabled,
         liteMode,
         toggleLiteMode,
+        isLiteApp,
+        isPro,
         faceDryRun,
         updateFaceDryRun,
         faceDryRunMigrationNeeded,
@@ -507,6 +509,26 @@ export default function SettingsScreen({ navigation, route }) {
 
             <ScrollView ref={scrollViewRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }}>
             <LanguagePicker showLabel />
+            {isLiteApp ? (
+            // Lomorage Lite: no Lite Mode switch; the AI features come with the Pro unlock.
+            <View style={styles.section}>
+                <TouchableOpacity
+                    testID="settings_pro_row"
+                    accessibilityRole="button"
+                    style={styles.settingRow}
+                    disabled={isPro}
+                    onPress={() => navigation.navigate('Paywall', { feature: null })}
+                >
+                    <View style={styles.settingTextContainer}>
+                        <Text style={styles.settingLabel}>{isPro ? t('Lomorage Pro: unlocked') : t('Lomorage Pro')}</Text>
+                        <Text style={styles.settingDescription}>{isPro
+                            ? t('Search, people, map, text in photos and duplicate cleanup are on.')
+                            : t('Backup stays free. Unlock search, people, map, text in photos and duplicate cleanup with a one-time purchase.')}</Text>
+                    </View>
+                    {!isPro && <Text style={{ color: '#007AFF', fontWeight: '600' }}>{t('Upgrade')}</Text>}
+                </TouchableOpacity>
+            </View>
+            ) : (
             <View style={styles.section}>
                 <View style={styles.settingRow}>
                     <View style={styles.settingTextContainer}>
@@ -521,6 +543,7 @@ export default function SettingsScreen({ navigation, route }) {
                     />
                 </View>
             </View>
+            )}
 
             <View style={styles.section}>
                 <Text style={styles.sectionTitle}>{t('Backup Strategy')}</Text>
