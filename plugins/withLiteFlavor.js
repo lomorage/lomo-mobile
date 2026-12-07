@@ -34,6 +34,12 @@ function excludeLiteOnlyModules(contents) {
     .replace(anchor, (m) => `${MARKER}\nexpoAutolinking.exclude = ["expo-iap"]\n${m}`);
 }
 
+const AD_PERMISSIONS_TO_REMOVE = [
+  'com.google.android.gms.permission.AD_ID',
+  'android.permission.ACCESS_ADSERVICES_AD_ID',
+  'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+];
+
 const LITE_ANALYTICS_META = {
   google_analytics_adid_collection_enabled: 'false',
   google_analytics_default_allow_ad_storage: 'false',
@@ -45,9 +51,13 @@ function applyLiteManifest(manifest) {
   manifest.$ = manifest.$ || {};
   manifest.$['xmlns:tools'] = 'http://schemas.android.com/tools';
   const perms = (manifest['uses-permission'] = manifest['uses-permission'] || []);
-  const adId = 'com.google.android.gms.permission.AD_ID';
-  if (!perms.some((p) => p.$?.['android:name'] === adId)) {
-    perms.push({ $: { 'android:name': adId, 'tools:node': 'remove' } });
+  // play-services-measurement-api / -sdk-api (pulled in by @react-native-firebase/analytics)
+  // declare all three; basic Analytics events work without them (they only feed ad
+  // attribution / ads-personalization features this app turns off anyway).
+  for (const name of AD_PERMISSIONS_TO_REMOVE) {
+    if (!perms.some((p) => p.$?.['android:name'] === name)) {
+      perms.push({ $: { 'android:name': name, 'tools:node': 'remove' } });
+    }
   }
   const app = manifest.application[0];
   const meta = (app['meta-data'] = app['meta-data'] || []);

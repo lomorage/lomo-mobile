@@ -18,6 +18,11 @@ test('fails loudly if the template changes', () => {
 test('lite manifest drops AD_ID and ad signals', () => {
   const m = applyLiteManifest({ $: {}, 'uses-permission': [], application: [{ $: {} }] });
   expect(m['uses-permission']).toContainEqual({ $: { 'android:name': 'com.google.android.gms.permission.AD_ID', 'tools:node': 'remove' } });
+  for (const name of ['android.permission.ACCESS_ADSERVICES_AD_ID', 'android.permission.ACCESS_ADSERVICES_ATTRIBUTION']) {
+    expect(m['uses-permission']).toContainEqual({ $: { 'android:name': name, 'tools:node': 'remove' } });
+  }
+  // idempotent: a second pass adds nothing
+  expect(applyLiteManifest(m)['uses-permission']).toHaveLength(3);
   const meta = Object.fromEntries(m.application[0]['meta-data'].map((x) => [x.$['android:name'], x.$['android:value']]));
   expect(meta.google_analytics_adid_collection_enabled).toBe('false');
   expect(meta.google_analytics_default_allow_ad_user_data).toBe('false');
