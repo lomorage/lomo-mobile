@@ -23,18 +23,33 @@ test('default build is the unchanged paid app', () => {
   expect(c.extra.appFlavor).toBeUndefined();
   expect(c.plugins).toContainEqual(['./plugins/withLiteFlavor', { lite: false }]);
   expect(c.ios.bundleIdentifier).toBe('com.wtao.lomo');
+  // The paid plugin entries are untouched (foreground service + shared location text).
+  expect(c.plugins).toContain('./plugins/withWorkManagerForeground');
+  expect(c.plugins).toContainEqual(appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-location'));
 });
 
 test('APP_FLAVOR=lite is Lomorage Lite with its own versionCode and versionName', () => {
   const c = load({ APP_FLAVOR: 'lite', LITE_GOOGLE_SERVICES_FILE: '/tmp/x.json' });
   expect(c.android.package).toBe('com.wtao.lomo.lite');
   expect(c.name).toBe('Lomorage Lite');
-  expect(c.version).toBe('1.0.0');
-  expect(c.android.versionCode).toBe(1);
+  expect(c.version).toBe('1.0.1');
+  expect(c.android.versionCode).toBe(2);
   expect(c.android.googleServicesFile).toBe('/tmp/x.json');
   expect(c.extra.appFlavor).toBe('lite');
   expect(c.extra.eas).toEqual(appJson.expo.extra.eas);
   expect(c.plugins).toContainEqual(['./plugins/withLiteFlavor', { lite: true }]);
+});
+
+test('Lite declares no foreground service and has its own location wording', () => {
+  const c = load({ APP_FLAVOR: 'lite', LITE_GOOGLE_SERVICES_FILE: '/tmp/x.json' });
+  expect(c.plugins).not.toContain('./plugins/withWorkManagerForeground');
+  expect(c.plugins).toContainEqual(['./plugins/withWorkManagerForeground', { foregroundService: false }]);
+  const location = c.plugins.filter((p) => Array.isArray(p) && p[0] === 'expo-location');
+  expect(location).toHaveLength(1);
+  expect(location[0][1].isAndroidForegroundServiceEnabled).toBe(false);
+  expect(location[0][1].isAndroidBackgroundLocationEnabled).toBe(false);
+  expect(location[0][1].locationAlwaysAndWhenInUsePermission).not.toMatch(/background/i);
+  expect(location[0][1].locationAlwaysAndWhenInUsePermission).toMatch(/photo map/);
 });
 
 test('Lite versionCode and versionName can be overridden for a store release', () => {

@@ -66,10 +66,26 @@ function addServiceType(androidManifest) {
   return androidManifest;
 }
 
-module.exports = function withWorkManagerForeground(config) {
+function forceCleartextTraffic(androidManifest) {
+  // Force allow cleartext traffic for HTTP LAN connections on Android 9+ Release builds
+  androidManifest.manifest.application[0].$['android:usesCleartextTraffic'] = 'true';
+  return androidManifest;
+}
+
+// foregroundService: false (Lomorage Lite, see app.config.js) keeps only the cleartext-traffic
+// setting: no FOREGROUND_SERVICE* permissions and no dataSync type on WorkManager's
+// SystemForegroundService. The paid app calls this plugin without options, exactly as before.
+module.exports = function withWorkManagerForeground(config, { foregroundService = true } = {}) {
   return withAndroidManifest(config, (config) => {
+    if (!foregroundService) {
+      config.modResults = forceCleartextTraffic(config.modResults);
+      return config;
+    }
     config.modResults = addPermissions(config.modResults);
     config.modResults = addServiceType(config.modResults);
     return config;
   });
 };
+module.exports.addPermissions = addPermissions;
+module.exports.addServiceType = addServiceType;
+module.exports.forceCleartextTraffic = forceCleartextTraffic;
