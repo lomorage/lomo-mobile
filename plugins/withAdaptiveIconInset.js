@@ -8,6 +8,8 @@ const INSET = '22%';
 
 module.exports = function withAdaptiveIconInset(config) {
   if (!config.android?.adaptiveIcon?.foregroundImage) return config;
+  // Lite (com.wtao.lomo.lite) ships adaptive layers already padded for the safe zone.
+  if (config.extra?.appFlavor === 'lite') return config;
 
   // Expo regenerates launcher XML during prebuild, so apply the inset last.
   return withFinalizedMod(config, ['android', async (config) => {

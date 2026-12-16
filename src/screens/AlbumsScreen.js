@@ -7,6 +7,7 @@ import { Folder, Users, Image as ImageIcon, Plus, Copy } from 'lucide-react-nati
 import RemoteAlbumService from '../services/RemoteAlbumService';
 import NetworkQueue from '../services/NetworkQueue';
 import { useSettings } from '../context/SettingsContext';
+import useProGate from '../hooks/useProGate';
 import AlbumCover from '../components/AlbumCover';
 
 const SPACING = 16;
@@ -18,6 +19,7 @@ export default function AlbumsScreen() {
     const [loading, setLoading] = useState(true);
     const [promptState, setPromptState] = useState({ visible: false, action: 'create', albumId: null, text: '' });
     const navigation = useNavigation();
+    const proGate = useProGate(navigation);
 
     const loadAlbums = React.useCallback(async () => {
         try {
@@ -154,7 +156,7 @@ export default function AlbumsScreen() {
             return (
                 <TouchableOpacity
                     style={styles.listRow}
-                    onPress={() => navigation.navigate('Duplicates')}
+                    onPress={() => proGate.open('duplicates', () => navigation.navigate('Duplicates'))}
                 >
                     <View style={styles.coverContainer}>
                         <View style={[styles.placeholderCover, { backgroundColor: '#FFF2E0' }]}>
@@ -222,9 +224,13 @@ export default function AlbumsScreen() {
 
     const rawItems = collection ? collection.getItems() : [];
     // Lite mode hides the AI-built entries: duplicate cleanup and People (the Faces folder).
-    const albumItems = liteMode
+    // The Lite app (com.wtao.lomo.lite) keeps duplicate cleanup listed as a Pro entry that
+    // opens the paywall until Pro is bought (useProGate).
+    const visibleRawItems = liteMode
         ? rawItems.filter(item => !(item.type === 'folder' && item.data?.name === 'Faces'))
-        : [
+        : rawItems;
+    const albumItems = proGate.showEntry
+        ? [
             {
                 key: 'smart-duplicates',
                 type: 'smart-album',
@@ -232,8 +238,9 @@ export default function AlbumsScreen() {
                     name: t('Duplicates Cleanup'),
                 }
             },
-            ...rawItems
-        ];
+            ...visibleRawItems
+        ]
+        : visibleRawItems;
     const items = [{ key: 'smart-unfiled', type: 'unfiled' }, ...albumItems];
 
     return (

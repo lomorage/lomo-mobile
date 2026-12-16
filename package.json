@@ -30,6 +30,7 @@
     "@infinitered/react-native-mlkit-face-detection": "^5.0.0",
     "@infinitered/react-native-mlkit-text-recognition": "^5.0.1",
     "@react-native-community/netinfo": "11.4.1",
+    "@react-native-firebase/analytics": "^27.1.1",
     "@react-native-firebase/app": "^27.1.1",
     "@react-native-firebase/crashlytics": "^27.1.1",
     "@react-navigation/bottom-tabs": "^7.18.0",
@@ -54,6 +55,7 @@
     "expo-device": "~8.0.10",
     "expo-file-system": "~19.0.21",
     "expo-haptics": "~15.0.8",
+    "expo-iap": "~3.4.13",
     "expo-image": "~3.0.11",
     "expo-image-manipulator": "~14.0.8",
     "expo-image-picker": "~17.0.10",
@@ -102,5 +104,15 @@
     "patch-package": "^8.0.1",
     "react-test-renderer": "19.1.0",
     "typescript": "~5.9.2"
+  },
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "exclude": [
+          "expo-iap",
+          "@react-native-firebase/analytics"
+        ]
+      }
+    }
   }
 }

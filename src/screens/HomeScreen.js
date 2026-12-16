@@ -15,6 +15,7 @@ import AutoBackupManager from '../services/AutoBackupManager';
 import AIService from '../services/AIService';
 import FirstBackupService, { FIRST_BACKUP_CHANGED_EVENT } from '../services/FirstBackupService';
 import { useSettings } from '../context/SettingsContext';
+import useProGate from '../hooks/useProGate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { SMART_TAGS } from '../i18n/searchTags';
 import GalleryStore from '../store/GalleryStore';
@@ -358,6 +359,7 @@ export default function HomeScreen({ navigation, route }) {
     const [serverEpoch, setServerEpoch] = useState(0);
     
     const { debugMode, excludedAlbums, aiEnabled, autoBackupEnabled, liteMode } = useSettings();
+    const proGate = useProGate(navigation);
     const [showAiTip, setShowAiTip] = useState(false);
     const [showBatteryTip, setShowBatteryTip] = useState(false);
     const [debugLogs, setDebugLogs] = useState([]);
@@ -2192,14 +2194,14 @@ export default function HomeScreen({ navigation, route }) {
                             </TouchableOpacity>
                         )}
 
-                        {!liteMode && (
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Search')} onPress={() => setIsSearching(true)} style={{ marginRight: 15, padding: 4 }}>
+                        {proGate.showEntry && (
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Search')} onPress={() => proGate.open('search', () => setIsSearching(true))} style={{ marginRight: 15, padding: 4 }}>
                                 <Search size={24} color="#333" />
                             </TouchableOpacity>
                         )}
 
-                        {!liteMode && (
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Photo Map')} onPress={() => navigation.navigate('PhotoMap')} style={{ marginRight: 15, padding: 4 }}>
+                        {proGate.showEntry && (
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Photo Map')} onPress={() => proGate.open('map', () => navigation.navigate('PhotoMap'))} style={{ marginRight: 15, padding: 4 }}>
                                 <MapPin size={24} color="#333" />
                             </TouchableOpacity>
                         )}

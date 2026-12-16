@@ -17,6 +17,7 @@ import { isLivePhoto } from '../utils/livePhoto';
 import { getCacheKey, formatTakenDate, formatLocation, contentAspectOf, mergeServerMetadata, wantsOriginal, ORIGINAL_SWAP_DELAY_MS, detailPhotoCachePolicy } from './assetDetailScreenHelpers';
 import { usePhotoLocation } from '../hooks/usePhotoLocation';
 import { useSettings } from '../context/SettingsContext';
+import useProGate from '../hooks/useProGate';
 import RemoteAlbumService, { isUserAlbumTitle } from '../services/RemoteAlbumService';
 import AIService from '../services/AIService';
 import UploadService from '../services/UploadService';
@@ -286,6 +287,7 @@ export default function AssetDetailScreen({ route, navigation }) {
     assetsRef.current = assets;
     
     const { debugMode, liteMode, cacheFullSizePhotos = true, isLoading: settingsLoading } = useSettings();
+    const proGate = useProGate(navigation);
     const allowFullSizeDiskCache = cacheFullSizePhotos && !settingsLoading;
     const [useOriginalVideo, setUseOriginalVideo] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -1467,10 +1469,10 @@ export default function AssetDetailScreen({ route, navigation }) {
                             <Share color="#007AFF" size={24} />
                         )}
                     </TouchableOpacity>
-                    {currentAsset.mediaType !== 'video' && !liteMode && (
+                    {currentAsset.mediaType !== 'video' && proGate.showEntry && (
                                                         <TouchableOpacity 
-                                                            onPress={handleExtractText} 
-                                                            onLongPress={handleForceExtractText}
+                                                            onPress={() => proGate.open('ocr', handleExtractText)} 
+                                                            onLongPress={() => proGate.open('ocr', handleForceExtractText)}
                                                             style={styles.iconButton} 
                                                             disabled={isExtractingText}
                                                         >
