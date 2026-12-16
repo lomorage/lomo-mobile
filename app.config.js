@@ -25,7 +25,19 @@ function applyLiteFlavor(config) {
       package: LITE_PACKAGE,
       versionCode: LITE_VERSION_CODE,
       googleServicesFile: process.env.LITE_GOOGLE_SERVICES_FILE || './google-services.lite.json',
+      // Lite's own launcher icon (option B, "LITE" badge) so it is distinguishable from
+      // the paid app when both are installed. The foreground and monochrome layers are
+      // already laid out on the 108dp adaptive canvas inside the 66dp safe zone, so
+      // plugins/withAdaptiveIconInset.js skips its 22% inset for Lite.
+      adaptiveIcon: {
+        foregroundImage: './assets/lite/adaptive-foreground.png',
+        backgroundImage: './assets/lite/adaptive-background.png',
+        monochromeImage: './assets/lite/adaptive-monochrome.png',
+      },
     },
+    // Legacy (pre-Android 8) launcher icon: the finalized Lite store icon, which is the
+    // foreground composited over the background, framed like the paid assets/icon.png.
+    icon: './assets/lite/icon.png',
     extra: { ...config.extra, appFlavor: 'lite' },
   };
 }
@@ -38,7 +50,10 @@ export default ({ config }) => {
     locales: Object.fromEntries(languages
       .filter(({ value }) => value !== 'en')
       .map(({ value }) => [value, `./src/i18n/native/${value}.json`])),
-    plugins: [...base.plugins, ['expo-localization', {
+    plugins: [...base.plugins,
+      // Lite only (no-op otherwise): legacy launcher icons from the Lite legacy icon.
+      ...(isLite ? ['./plugins/withLiteLegacyIcon'] : []),
+      ['expo-localization', {
       supportedLocales: languages.map(({ value }) => value),
     }], ['./plugins/withLiteFlavor', { lite: isLite }]],
     android: {
