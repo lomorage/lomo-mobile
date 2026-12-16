@@ -32,8 +32,8 @@ test('APP_FLAVOR=lite is Lomorage Lite with its own versionCode and versionName'
   const c = load({ APP_FLAVOR: 'lite', LITE_GOOGLE_SERVICES_FILE: '/tmp/x.json' });
   expect(c.android.package).toBe('com.wtao.lomo.lite');
   expect(c.name).toBe('Lomorage Lite');
-  expect(c.version).toBe('1.0.0');
-  expect(c.android.versionCode).toBe(1);
+  expect(c.version).toBe('1.0.1');
+  expect(c.android.versionCode).toBe(2);
   expect(c.android.googleServicesFile).toBe('/tmp/x.json');
   expect(c.extra.appFlavor).toBe('lite');
   expect(c.extra.eas).toEqual(appJson.expo.extra.eas);
