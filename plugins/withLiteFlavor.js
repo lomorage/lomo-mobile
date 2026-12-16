@@ -40,6 +40,34 @@ const AD_PERMISSIONS_TO_REMOVE = [
   'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
 ];
 
+// Lite 1.0.x declares no foreground service at all (no Play "foreground service" declaration):
+// - FOREGROUND_SERVICE / _DATA_SYNC come from plugins/withWorkManagerForeground.js, which Lite
+//   runs with { foregroundService: false }; they are also removed here in case anything
+//   else (a plugin or library manifest) adds them. _LOCATION is what expo-location's plugin
+//   adds when its Android foreground service is enabled.
+// - androidx.work.impl.foreground.SystemForegroundService (work-runtime's library manifest,
+//   foregroundServiceType="dataSync" on newer WorkManager) is only started by
+//   ListenableWorker.setForeground[Async]; nothing in this app calls it. WorkManager's own
+//   scheduling (SystemJobService / SystemAlarmService) and expo-background-task keep working.
+// - expo.modules.location.services.LocationTaskService (foregroundServiceType="location") backs
+//   Location.startLocationUpdatesAsync, which this app only calls on iOS
+//   (AutoBackupManager.startLocationTracking returns early on Android).
+const FGS_PERMISSIONS_TO_REMOVE = [
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+  'android.permission.FOREGROUND_SERVICE_LOCATION',
+];
+const FGS_SERVICES_TO_REMOVE = [
+  'androidx.work.impl.foreground.SystemForegroundService',
+  'expo.modules.location.services.LocationTaskService',
+];
+
+function markRemoved(list, name) {
+  const existing = list.find((x) => x.$?.['android:name'] === name);
+  const entry = { $: { 'android:name': name, 'tools:node': 'remove' } };
+  if (existing) existing.$ = entry.$; else list.push(entry);
+}
+
 const LITE_ANALYTICS_META = {
   google_analytics_adid_collection_enabled: 'false',
   google_analytics_default_allow_ad_storage: 'false',
@@ -59,7 +87,10 @@ function applyLiteManifest(manifest) {
       perms.push({ $: { 'android:name': name, 'tools:node': 'remove' } });
     }
   }
+  for (const name of FGS_PERMISSIONS_TO_REMOVE) markRemoved(perms, name);
   const app = manifest.application[0];
+  const services = (app.service = app.service || []);
+  for (const name of FGS_SERVICES_TO_REMOVE) markRemoved(services, name);
   const meta = (app['meta-data'] = app['meta-data'] || []);
   for (const [name, value] of Object.entries(LITE_ANALYTICS_META)) {
     const existing = meta.find((m) => m.$?.['android:name'] === name);
@@ -84,3 +115,5 @@ module.exports = function withLiteFlavor(config, { lite = false } = {}) {
 module.exports.excludeLiteOnlyModules = excludeLiteOnlyModules;
 module.exports.applyLiteManifest = applyLiteManifest;
 module.exports.LITE_ONLY_MODULES = LITE_ONLY_MODULES;
+module.exports.FGS_PERMISSIONS_TO_REMOVE = FGS_PERMISSIONS_TO_REMOVE;
+module.exports.FGS_SERVICES_TO_REMOVE = FGS_SERVICES_TO_REMOVE;
