@@ -408,6 +408,16 @@ class AssetDBService {
       } catch (e) {
         console.warn('[AssetDBService] Could not create SyncState:', e.message);
       }
+      // Photos the user deleted from the backup whose delete the server has not confirmed yet
+      // (RemoteDeleteQueue). Kept per account: a hash sent to another account would delete that
+      // account's copy of the same file.
+      try {
+        await db.execAsync(
+          'CREATE TABLE IF NOT EXISTS PendingRemoteDelete (hash TEXT PRIMARY KEY, account TEXT NOT NULL, addedAt INTEGER NOT NULL);'
+        );
+      } catch (e) {
+        console.warn('[AssetDBService] Could not create PendingRemoteDelete:', e.message);
+      }
 
       // Smooth migration: if local_hash_cache_v2.json exists, migrate it to SQLite
       await this.migrateLocalHashCache(db);
@@ -1289,6 +1299,53 @@ class AssetDBService {
 
   // null when there is no such value. A failed read throws: callers deciding whose data the
   // phone holds must not take "couldn't read" for "nothing recorded".
+  // --- Deletes from the backup waiting for the server (see RemoteDeleteQueue) ---
+
+  // Queues the delete and takes the photo's server row away at once, so every screen stops
+  // showing it; the phone's own copy, if any, is no longer backed up. Rows the next listing
+  // brings back while the server still has the photo are skipped (getPendingRemoteDeleteHashes).
+  async addPendingRemoteDelete(hash, account) {
+    if (!this.db || !hash || !account) return false;
+    const h = String(hash).toLowerCase();
+    await this.db.withExclusiveTransactionAsync(async (txn) => {
+      const conn = txn || this.db;
+      await conn.runAsync(
+        'INSERT OR REPLACE INTO PendingRemoteDelete (hash, account, addedAt) VALUES (?, ?, ?)',
+        [h, account, Date.now()]
+      );
+      await conn.runAsync('DELETE FROM MediaAsset WHERE id = ? AND isLocal = 0', [h]);
+      await conn.runAsync('UPDATE MediaAsset SET uploaded = 0 WHERE isLocal = 1 AND hash = ?', [h]);
+    });
+    return true;
+  }
+
+  async getPendingRemoteDeletes(account) {
+    if (!this.db || !account) return [];
+    try {
+      return await this.db.getAllAsync(
+        'SELECT hash FROM PendingRemoteDelete WHERE account = ? ORDER BY addedAt', [account]);
+    } catch (e) {
+      console.warn('[AssetDBService] Failed to read pending deletes:', e.message);
+      return [];
+    }
+  }
+
+  async getPendingRemoteDeleteHashes(account) {
+    const rows = await this.getPendingRemoteDeletes(account);
+    return new Set(rows.map(r => r.hash));
+  }
+
+  async removePendingRemoteDeletes(hashes, account) {
+    if (!this.db || !account || !hashes || hashes.length === 0) return;
+    for (let i = 0; i < hashes.length; i += 200) {
+      const chunk = hashes.slice(i, i + 200).map(h => String(h).toLowerCase());
+      await this.db.runAsync(
+        `DELETE FROM PendingRemoteDelete WHERE account = ? AND hash IN (${chunk.map(() => '?').join(',')})`,
+        [account, ...chunk]
+      );
+    }
+  }
+
   async getSyncState(key) {
     if (!this.db) return null;
     const row = await this.db.getFirstAsync('SELECT value FROM SyncState WHERE key = ?', [key]);

@@ -8,6 +8,8 @@ import { FlashList } from '@shopify/flash-list';
 import { Cloud, CheckCircle, Smartphone, PlayCircle, PauseCircle, Settings as SettingsIcon, UploadCloud, X, MapPin, Heart, Search, ScanText, Clock, Calendar, WifiOff, Images as ImagesIcon, ChevronRight } from 'lucide-react-native';
 import MediaService from '../services/MediaService';
 import SyncService from '../services/SyncService';
+import RemoteDeleteQueue from '../services/RemoteDeleteQueue';
+import { keptMessage } from '../utils/remoteCleanup';
 import OfflineCacheService from '../services/OfflineCacheService';
 import StorageService from '../services/StorageService';
 import AssetDBService from '../services/AssetDBService';
@@ -1213,6 +1215,12 @@ export default function HomeScreen({ navigation, route }) {
             Image.clearMemoryCache?.();
         });
         
+        // A backup delete the server refused after the photo had already left the screen: it is
+        // back with the next listing, and the user is told why.
+        const subDeleteRefused = DeviceEventEmitter.addListener('remoteDeleteRefused', ({ count, reason }) => {
+            Alert.alert(t('Error'), keptMessage(count, t) + (reason ? `\n\n${reason}` : ''));
+        });
+
         const subDelete = DeviceEventEmitter.addListener('assetDeleted', (deletedId) => {
             setAssets(prev => prev.filter(a => a.id !== deletedId));
             setSearchResults(prev => prev.filter(a => a.id !== deletedId));
@@ -1304,6 +1312,7 @@ export default function HomeScreen({ navigation, route }) {
             mediaLibrarySubscription.remove();
             memoryWarning.remove();
             subDelete.remove();
+            subDeleteRefused.remove();
             subUpdate.remove();
             subBackupState.remove();
             subBackupProgress.remove();
@@ -1486,6 +1495,8 @@ export default function HomeScreen({ navigation, route }) {
                 await localRowsSaved.catch(() => {});
                 const diff = await SyncService.sync(cumulativeLocalAssets, () => {});
                 syncSucceeded = true;
+                // Backup deletes left from before (offline, app closed before the server answered).
+                RemoteDeleteQueue.flush().catch(e => console.warn('[HomeScreen] Sending queued deletes failed:', e?.message));
                 logMetric('scan', Date.now() - scanStartedAt, {
                     assets: cumulativeLocalAssets.length,
                     toUpload: diff?.uploadAssets?.length,

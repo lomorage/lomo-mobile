@@ -12,6 +12,7 @@ import * as Device from 'expo-device';
 import { TouchableOpacity as RNGHTouchableOpacity, GestureDetector, Gesture } from 'react-native-gesture-handler';
 import AuthService from '../services/AuthService';
 import MediaService from '../services/MediaService';
+import RemoteDeleteQueue from '../services/RemoteDeleteQueue';
 import SyncService from '../services/SyncService';
 import { isLivePhoto } from '../utils/livePhoto';
 import { getCacheKey, formatTakenDate, formatLocation, contentAspectOf, mergeServerMetadata, wantsOriginal, ORIGINAL_SWAP_DELAY_MS, detailPhotoCachePolicy } from './assetDetailScreenHelpers';
@@ -944,21 +945,36 @@ export default function AssetDetailScreen({ route, navigation }) {
                 }
 
                 if (scope === 'remote' || scope === 'both') {
+                    // Sent to the server in the background (RemoteDeleteQueue): the server can take
+                    // seconds, and the photo goes from the screen now. A remote-only photo's id is
+                    // its hash.
+                    const hash = currentAsset.hash || (currentAsset.status === 'remote' ? currentAsset.id : null);
+                    let queued = false;
                     try {
-                        await MediaService.deleteRemoteAsset(currentAsset.hash || currentAsset.id, !!currentAsset.hash);
+                        queued = !!hash && await RemoteDeleteQueue.enqueue(hash);
                     } catch (e) {
-                        if (!deletedLocally) throw e;
-                        remoteError = e;
+                        console.warn('[AssetDetail] Queuing the backup delete failed:', e?.message);
+                    }
+                    if (!queued) {
+                        // Not signed in to a known account, or no hash: ask the server directly.
+                        try {
+                            await MediaService.deleteRemoteAsset(currentAsset.hash || currentAsset.id, !!currentAsset.hash);
+                            if (currentAsset.hash) {
+                                await SyncService.removeRemoteAsset(currentAsset.hash);
+                                await AssetDBService.db?.runAsync('DELETE FROM MediaAsset WHERE id = ? AND isLocal = 0', [currentAsset.hash.toLowerCase()]);
+                            }
+                        } catch (e) {
+                            if (!deletedLocally) throw e;
+                            remoteError = e;
+                        }
                     }
                     if (remoteError) {
                         isFullyDeleted = false;
                         newStatus = 'remote';
-                    } else {
-                        if (currentAsset.hash) {
-                            await SyncService.removeRemoteAsset(currentAsset.hash);
-                        }
-                        if (currentAsset.status === 'remote' || scope === 'both') isFullyDeleted = true;
-                        else if (currentAsset.status === 'synced') newStatus = 'local';
+                    } else if (currentAsset.status === 'remote' || scope === 'both') {
+                        isFullyDeleted = true;
+                    } else if (currentAsset.status === 'synced') {
+                        newStatus = 'local';
                     }
                 }
 
@@ -986,7 +1002,10 @@ export default function AssetDetailScreen({ route, navigation }) {
                         if (newStatus === 'remote') {
                             await db.runAsync('UPDATE MediaAsset SET isLocal = 0 WHERE id = ? OR hash = ?', [currentAsset.id, currentAsset.hash || currentAsset.id]);
                         } else if (newStatus === 'local') {
-                            await db.runAsync('UPDATE MediaAsset SET isLocal = 1 WHERE id = ? OR hash = ?', [currentAsset.id, currentAsset.hash || currentAsset.id]);
+                            // Only the phone's row: the server row (id = hash) was taken away when
+                            // the delete was queued. Matching on hash here used to turn that row
+                            // into a "local" one that no sync ever removed.
+                            await db.runAsync('UPDATE MediaAsset SET uploaded = 0 WHERE id = ? AND isLocal = 1', [currentAsset.id]);
                         }
                     }
 

@@ -31,7 +31,18 @@ describe('deleting from the server', () => {
       { ID: 'h2', Result: false, Reason: 'file in use' },
     ));
     await expect(MediaService.deleteRemoteAssets([{ idOrHash: 'h1', isHash: true }, { idOrHash: 'h2', isHash: true }]))
-      .resolves.toEqual({ failed: ['h2'] });
+      .resolves.toEqual({ failed: ['h2'], reasons: ['file in use'] });
+  });
+
+  test('a photo the server no longer has counts as deleted', async () => {
+    axios.delete.mockResolvedValue(answer({ ID: 'h1', Type: 1, Result: false, Reason: 'Asset not exist for the user' }));
+    await expect(MediaService.deleteRemoteAsset('h1', true)).resolves.toBe(true);
+    axios.delete.mockResolvedValue(answer(
+      { ID: 'h1', Result: false, Reason: 'Asset not exist for the user' },
+      { ID: 'h2', Result: false, Reason: 'file in use' },
+    ));
+    await expect(MediaService.deleteRemoteAssets([{ idOrHash: 'h1', isHash: true }, { idOrHash: 'h2', isHash: true }]))
+      .resolves.toEqual({ failed: ['h2'], reasons: ['file in use'] });
   });
 
   test('an answer without per-item results counts as deleted, as before', () => {
