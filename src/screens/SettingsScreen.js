@@ -13,6 +13,7 @@ import Logger from '../utils/logger';
 import AIService from '../services/AIService';
 import AiModelsRow from '../components/AiModelsRow';
 import StorageSettings from '../components/StorageSettings';
+import DiskHealthCard from '../components/DiskHealthCard';
 import { formatBytesLog } from '../utils/formatters';
 import { Send, Folder, X, PlayCircle } from 'lucide-react-native';
 import * as MediaLibrary from 'expo-media-library';
@@ -1324,6 +1325,8 @@ export default function SettingsScreen({ navigation, route }) {
                     </View>
                 </TouchableOpacity>
             </View>
+
+            <DiskHealthCard />
 
             <View style={styles.section}>
                 <Text style={styles.sectionTitle}>{t('About')}</Text>
