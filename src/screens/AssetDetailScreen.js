@@ -1005,7 +1005,12 @@ export default function AssetDetailScreen({ route, navigation }) {
                             // Only the phone's row: the server row (id = hash) was taken away when
                             // the delete was queued. Matching on hash here used to turn that row
                             // into a "local" one that no sync ever removed.
-                            await db.runAsync('UPDATE MediaAsset SET uploaded = 0 WHERE id = ? AND isLocal = 1', [currentAsset.id]);
+                            await AssetDBService.markRemovedFromBackup(currentAsset.id);
+                            const cached = SyncService.localHashCache?.[currentAsset.id];
+                            if (cached) {
+                                cached.uploaded = false;
+                                cached.removedFromBackup = true;
+                            }
                         }
                     }
 

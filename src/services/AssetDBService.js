@@ -394,11 +394,30 @@ class AssetDBService {
         currentVersion = 19;
       }
 
+      if (currentVersion === 19) {
+        // Version 20: photos on the phone the user deleted from the backup ("Delete from Backup").
+        // Without it they were "not backed up" like any new photo, and the next backup sent them
+        // straight back. Set: auto-backup leaves the photo alone; an upload by hand clears it
+        // (markAssetUploaded), and so does a change of the file (updateAssetHash).
+        // Bumped only once the column is there, as for version 17.
+        try {
+          await db.execAsync('ALTER TABLE MediaAsset ADD COLUMN removedFromBackup INTEGER DEFAULT 0;');
+        } catch (e) {
+          console.warn('[AssetDBService] Could not add removedFromBackup:', e.message);
+        }
+        if (await this.hasColumns(db, ['removedFromBackup'])) {
+          await db.execAsync('PRAGMA user_version = 20');
+          currentVersion = 20;
+        }
+      }
+
       // Whether the refused-upload columns can be named in a query. Checked rather than assumed
       // from user_version so a database that did not take the migration degrades to the old
       // behaviour (refusals not remembered, so uploads are retried as before) instead of failing
       // every status read.
       this.hasUploadRejected = await this.hasColumns(db, ['uploadRejected', 'uploadRejectedReason']);
+      // Same for the removed-from-backup column (version 20).
+      this.hasRemovedFromBackup = await this.hasColumns(db, ['removedFromBackup']);
       // Same for the original-name columns (version 18).
       this.hasOriginalName = await this.hasColumns(db, ['originalName', 'originalNameSynced']);
       // Small values sync keeps per server account (e.g. where it got to in a server feed). Lives
@@ -548,7 +567,8 @@ class AssetDBService {
 
   async getLocalHashesMap() {
     if (!this.db) return {};
-    const rejectedCols = this.hasUploadRejected ? ', uploadRejected, uploadRejectedReason' : '';
+    const rejectedCols = (this.hasUploadRejected ? ', uploadRejected, uploadRejectedReason' : '')
+      + (this.hasRemovedFromBackup ? ', removedFromBackup' : '');
     const rows = await this.db.getAllAsync(`SELECT id, hash, hashModificationTime, uploaded${rejectedCols} FROM MediaAsset WHERE isLocal = 1 AND hash IS NOT NULL`);
     const map = {};
     for (const row of rows) {
@@ -559,7 +579,9 @@ class AssetDBService {
         // Set means the backup queue skips it: this server already refused the file and would
         // refuse it again. Cleared by AutoBackupManager.retryRejectedUploads().
         uploadRejected: row.uploadRejected === 1,
-        uploadRejectedReason: row.uploadRejectedReason || null
+        uploadRejectedReason: row.uploadRejectedReason || null,
+        // Set means the user deleted it from the backup: auto-backup leaves it alone.
+        removedFromBackup: row.removedFromBackup === 1
       };
     }
     return map;
@@ -635,7 +657,10 @@ class AssetDBService {
     // compares with the stored value, since every right-hand side sees the row as it was.
     // A face detection failure (faceRecVersion below 0, e.g. -2 "too small") belongs to the old
     // bytes the same way: an edited copy goes back to pending. A finished result (1) stays.
-    const resetFaceFailure = 'faceRecVersion = CASE WHEN hash IS ? THEN faceRecVersion WHEN faceRecVersion < 0 THEN 0 ELSE faceRecVersion END';
+    const resetFaceFailure = 'faceRecVersion = CASE WHEN hash IS ? THEN faceRecVersion WHEN faceRecVersion < 0 THEN 0 ELSE faceRecVersion END'
+      // Edited after being deleted from the backup: new bytes, backed up again as usual.
+      + (this.hasRemovedFromBackup ? ', removedFromBackup = CASE WHEN hash IS ? THEN removedFromBackup ELSE 0 END' : '');
+    const resetParams = this.hasRemovedFromBackup ? [hash, hash] : [hash];
     if (this.hasUploadRejected) {
       await this.db.runAsync(
         `UPDATE MediaAsset SET hash = ?, hashModificationTime = ?, uploaded = 0,
@@ -643,20 +668,21 @@ class AssetDBService {
            uploadRejectedReason = CASE WHEN hash IS ? THEN uploadRejectedReason ELSE NULL END,
            ${resetFaceFailure}
          WHERE id = ?`,
-        [hash, Math.floor(modificationTime), hash, hash, hash, id]
+        [hash, Math.floor(modificationTime), hash, hash, ...resetParams, id]
       );
       return;
     }
     await this.db.runAsync(
       `UPDATE MediaAsset SET hash = ?, hashModificationTime = ?, uploaded = 0, ${resetFaceFailure} WHERE id = ?`,
-      [hash, Math.floor(modificationTime), hash, id]
+      [hash, Math.floor(modificationTime), ...resetParams, id]
     );
   }
 
   async markAssetUploaded(id, fileSize) {
     if (!this.db) return;
     await this.db.runAsync(
-      'UPDATE MediaAsset SET uploaded = 1, fileSize = COALESCE(?, fileSize) WHERE id = ?',
+      // Uploaded again (by hand, after "Delete from Backup"): backed up as usual from now on.
+      `UPDATE MediaAsset SET uploaded = 1, fileSize = COALESCE(?, fileSize)${this.hasRemovedFromBackup ? ', removedFromBackup = 0' : ''} WHERE id = ?`,
       [fileSize > 0 ? fileSize : null, id]
     );
   }
@@ -684,6 +710,13 @@ class AssetDBService {
     const rejected = this.hasUploadRejected
       ? `SUM(CASE WHEN uploadRejected = 1 AND COALESCE(backupExcluded, 0) != 1 AND NOT (uploaded = 1 AND hash IS NOT NULL) THEN 1 ELSE 0 END)`
       : '0';
+    // Deleted from the backup by the user and not uploaded since; counted once, so a photo that
+    // is also excluded or refused is not taken off "still to back up" twice.
+    const removed = this.hasRemovedFromBackup
+      ? `SUM(CASE WHEN removedFromBackup = 1 AND COALESCE(backupExcluded, 0) != 1
+                   ${this.hasUploadRejected ? 'AND COALESCE(uploadRejected, 0) != 1' : ''}
+                   AND NOT (uploaded = 1 AND hash IS NOT NULL) THEN 1 ELSE 0 END)`
+      : '0';
     return await this.db.getAllAsync(
       `SELECT mediaType,
               COUNT(*) AS total,
@@ -691,7 +724,8 @@ class AssetDBService {
               SUM(CASE WHEN uploaded = 1 AND hash IS NOT NULL THEN COALESCE(fileSize, 0) ELSE 0 END) AS backedUpBytes,
               SUM(CASE WHEN uploaded = 1 AND hash IS NOT NULL AND fileSize IS NULL THEN 1 ELSE 0 END) AS unknownSize,
               SUM(CASE WHEN backupExcluded = 1 AND NOT (uploaded = 1 AND hash IS NOT NULL) THEN 1 ELSE 0 END) AS excluded,
-              ${rejected} AS rejected
+              ${rejected} AS rejected,
+              ${removed} AS removed
        FROM MediaAsset WHERE isLocal = 1 GROUP BY mediaType`
     );
   }
@@ -1314,9 +1348,22 @@ class AssetDBService {
         [h, account, Date.now()]
       );
       await conn.runAsync('DELETE FROM MediaAsset WHERE id = ? AND isLocal = 0', [h]);
-      await conn.runAsync('UPDATE MediaAsset SET uploaded = 0 WHERE isLocal = 1 AND hash = ?', [h]);
+      await conn.runAsync(
+        `UPDATE MediaAsset SET uploaded = 0${this.hasRemovedFromBackup ? ', removedFromBackup = 1' : ''} WHERE isLocal = 1 AND hash = ?`,
+        [h]
+      );
     });
     return true;
+  }
+
+  // The phone's copy of a photo deleted from the backup: not backed up, and left alone by
+  // auto-backup until uploaded by hand.
+  async markRemovedFromBackup(id) {
+    if (!this.db || !id) return;
+    await this.db.runAsync(
+      `UPDATE MediaAsset SET uploaded = 0${this.hasRemovedFromBackup ? ', removedFromBackup = 1' : ''} WHERE id = ? AND isLocal = 1`,
+      [id]
+    );
   }
 
   async getPendingRemoteDeletes(account) {

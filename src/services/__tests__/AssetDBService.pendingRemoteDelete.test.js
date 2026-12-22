@@ -15,6 +15,7 @@ const describeWithSqlite = DatabaseSync ? describe : describe.skip;
 describeWithSqlite('pending backup deletes (real SQLite)', () => {
   let sqlite;
   let previousDb;
+  let flags;
   const adapter = () => ({
     runAsync: async (sql, params = []) => sqlite.prepare(sql).run(...params),
     getAllAsync: async (sql, params = []) => sqlite.prepare(sql).all(...params),
@@ -27,16 +28,23 @@ describeWithSqlite('pending backup deletes (real SQLite)', () => {
       .run(...columns.map((c) => row[c]));
   };
   const rows = () => sqlite.prepare('SELECT id, hash, isLocal, uploaded FROM MediaAsset ORDER BY id').all();
+  const removed = (id) => sqlite.prepare('SELECT removedFromBackup AS r FROM MediaAsset WHERE id = ?').get(id).r;
 
   beforeEach(() => {
     sqlite = new DatabaseSync(':memory:');
     sqlite.exec(`CREATE TABLE MediaAsset (id TEXT PRIMARY KEY, hash TEXT, isLocal INTEGER NOT NULL DEFAULT 0,
-      uploaded INTEGER DEFAULT 0)`);
+      uploaded INTEGER DEFAULT 0, removedFromBackup INTEGER DEFAULT 0, hashModificationTime INTEGER,
+      faceRecVersion INTEGER, fileSize INTEGER, mediaType TEXT, backupExcluded INTEGER DEFAULT 0)`);
     sqlite.exec('CREATE TABLE PendingRemoteDelete (hash TEXT PRIMARY KEY, account TEXT NOT NULL, addedAt INTEGER NOT NULL)');
     previousDb = AssetDBService.db;
     AssetDBService.db = adapter();
+    flags = { removed: AssetDBService.hasRemovedFromBackup, rejected: AssetDBService.hasUploadRejected };
+    AssetDBService.hasRemovedFromBackup = true;
+    AssetDBService.hasUploadRejected = false;
   });
   afterEach(() => {
+    AssetDBService.hasRemovedFromBackup = flags.removed;
+    AssetDBService.hasUploadRejected = flags.rejected;
     AssetDBService.db = previousDb;
     sqlite.close();
   });
@@ -61,4 +69,34 @@ describeWithSqlite('pending backup deletes (real SQLite)', () => {
     expect((await AssetDBService.getPendingRemoteDeletes('srv|id:2'))).toEqual([]);
     expect((await AssetDBService.getPendingRemoteDeletes('srv|id:3')).map(r => r.hash)).toEqual(['b1']);
   });
+
+  test('the phone copy is left out of auto-backup until uploaded by hand', async () => {
+    insert({ id: '14454', hash: 'abc', isLocal: 1, uploaded: 1, mediaType: 'photo' });
+    insert({ id: 'abc', hash: 'abc', isLocal: 0 });
+    await AssetDBService.addPendingRemoteDelete('abc', 'srv|id:2');
+    expect(removed('14454')).toBe(1);
+    expect((await AssetDBService.getLocalHashesMap())['14454']).toMatchObject({ uploaded: false, removedFromBackup: true });
+    const [summary] = await AssetDBService.getBackupSummaryRows();
+    expect(summary).toMatchObject({ total: 1, backedUp: 0, removed: 1 });
+
+    await AssetDBService.markAssetUploaded('14454', 100);
+    expect(removed('14454')).toBe(0);
+  });
+
+  test('an edited copy (new hash) is backed up as usual again; the same file stays left out', async () => {
+    insert({ id: '1', hash: 'abc', isLocal: 1, removedFromBackup: 1 });
+    await AssetDBService.updateAssetHash('1', 'abc', 1000);
+    expect(removed('1')).toBe(1);
+    await AssetDBService.updateAssetHash('1', 'def', 2000);
+    expect(removed('1')).toBe(0);
+  });
+
+  test('marking by id (no account to queue for) touches only the phone row', async () => {
+    insert({ id: '1', hash: 'abc', isLocal: 1, uploaded: 1 });
+    insert({ id: 'abc', hash: 'abc', isLocal: 0 });
+    await AssetDBService.markRemovedFromBackup('1');
+    expect(removed('1')).toBe(1);
+    expect(removed('abc')).toBe(0);
+  });
 });
+

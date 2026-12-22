@@ -34,7 +34,18 @@ class RemoteDeleteQueue {
     if (!hash || !account) return false;
     await AssetDBService.init();
     const queued = await AssetDBService.addPendingRemoteDelete(hash, account);
-    if (queued) this.flush();
+    if (queued) {
+      // The phone's copy, if any, is no longer backed up and auto-backup must leave it alone
+      // (it reads this cache, which is reloaded from the database only on the next scan).
+      const h = String(hash).toLowerCase();
+      for (const entry of Object.values(SyncService.localHashCache || {})) {
+        if (entry?.hash === h) {
+          entry.uploaded = false;
+          entry.removedFromBackup = true;
+        }
+      }
+      this.flush();
+    }
     return queued;
   }
 

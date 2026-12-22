@@ -586,7 +586,9 @@ class UploadService {
                         hash,
                         modificationTime: asset.modificationTime,
                         filename: info.filename || cached.filename || 'unknown',
-                        uploaded: true
+                        uploaded: true,
+                        // Uploaded again after "Delete from Backup": backed up as usual from now on.
+                        removedFromBackup: false
                     };
                     await AssetDBService.markAssetUploaded(asset.id, fileSizeBytes);
                 } catch (cacheErr) {
