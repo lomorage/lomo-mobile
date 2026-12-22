@@ -10,7 +10,7 @@ import languages from './src/i18n/languages.json';
 // (a Firebase Android app for com.wtao.lomo.lite; see the PR checklist).
 const LITE_PACKAGE = 'com.wtao.lomo.lite';
 // Lite is a new Play app, so it has its own versionCode/versionName, independent
-// of the paid app (currently 1000165 / 1.0.165 in app.json). Override with
+// of the paid app (versionCode / version in app.json). Override with
 // LITE_VERSION / LITE_VERSION_CODE when cutting a Lite store release.
 const LITE_VERSION = process.env.LITE_VERSION || '1.0.1';
 const LITE_VERSION_CODE = Number.parseInt(process.env.LITE_VERSION_CODE || '2', 10);
