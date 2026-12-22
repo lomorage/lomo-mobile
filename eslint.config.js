@@ -13,6 +13,9 @@ module.exports = defineConfig([
       '.expo/*',
       'modules/**/android/*',
       'modules/**/ios/*',
+      // Local working copies other tools keep inside the repo (untracked): not app code.
+      '.codex-lomod-work/**',
+      '.e2e-lomod/**',
     ],
   },
   {
