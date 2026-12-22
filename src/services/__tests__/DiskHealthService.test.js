@@ -33,6 +33,11 @@ describe('disk health helpers', () => {
         );
         expect(s).toContain('7.7 years');
         expect(s).toContain('getting old');
+        expect(s.split('\n')[0]).toBe('In use for about 7.7 years');
+    });
+
+    it('has no empty line when the age is unknown', () => {
+        expect(diskSummary({ reasons: ['healthy'] }, t)).toBe('No problems found.');
     });
 
     it('falls back to server summary for unknown reasons', () => {
