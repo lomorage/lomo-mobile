@@ -317,6 +317,15 @@ describe('connection probe across sign-ins', () => {
 });
 
 describe('mDNS probe across sign-ins', () => {
+  const realFetch = global.fetch;
+  beforeEach(() => {
+    AuthService.serverUuid = null;
+    global.fetch = jest.fn(async () => ({ status: 200, json: async () => ({}) }));
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+
   test('signing in again while the found address is being saved keeps the new server', async () => {
     jest.doMock('../DiscoveryService', () => ({
       __esModule: true,
@@ -336,5 +345,88 @@ describe('mDNS probe across sign-ins', () => {
     setLocal.mockRestore();
     update.mockRestore();
     jest.dontMock('../DiscoveryService');
+  });
+});
+
+describe('mDNS probe with several servers on the network', () => {
+  const realFetch = global.fetch;
+  const OURS = { name: 'den', fullUrl: 'http://192.168.1.9:8000' };
+  const OTHER = { name: 'office', fullUrl: 'http://192.168.1.5:8000' };
+  let uuids;
+  let setLocal;
+  let update;
+
+  const discover = (...servers) => jest.doMock('../DiscoveryService', () => ({
+    __esModule: true,
+    default: { scan: jest.fn().mockResolvedValue(servers) },
+  }));
+
+  beforeEach(() => {
+    jest.resetModules(); // each test's own discovery mock
+    AuthService.isProbing = false;
+    AuthService.serverUrl = 'http://192.168.1.2:8000';
+    AuthService.serverName = null;
+    AuthService.serverUuid = 'our-id';
+    uuids = { [OURS.fullUrl]: 'our-id', [OTHER.fullUrl]: 'other-id' };
+    global.fetch = jest.fn(async (url) => ({ status: 200, json: async () => ({ UUID: uuids[url.replace('/system', '')] }) }));
+    setLocal = jest.spyOn(AuthService, 'setLocalUrl').mockResolvedValue();
+    update = jest.spyOn(AuthService, 'updateServerUrl').mockResolvedValue();
+  });
+
+  afterEach(() => {
+    global.fetch = realFetch;
+    setLocal.mockRestore();
+    update.mockRestore();
+    AuthService.serverUuid = null;
+    AuthService.serverName = null;
+    jest.dontMock('../DiscoveryService');
+  });
+
+  const expectUntouched = () => {
+    expect(setLocal).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  };
+
+  test('another server on the network is not used, and gets no token', async () => {
+    discover(OTHER);
+    await expect(AuthService.autoProbe()).resolves.toBe(false);
+    expectUntouched();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch.mock.calls[0][0]).toBe(`${OTHER.fullUrl}/system`);
+    expect(global.fetch.mock.calls[0][1].headers).toBeUndefined();
+  });
+
+  test('our server is found by its id at a new address, whichever answers first', async () => {
+    discover(OTHER, OURS);
+    await expect(AuthService.autoProbe()).resolves.toBe(true);
+    expect(setLocal).toHaveBeenCalledWith(OURS.fullUrl);
+    expect(update).toHaveBeenCalledWith(OURS.fullUrl, 'den');
+  });
+
+  test('another server with the same name is not used', async () => {
+    AuthService.serverName = 'office';
+    discover(OTHER);
+    await expect(AuthService.autoProbe()).resolves.toBe(false);
+    expectUntouched();
+  });
+
+  test('without an id, the stored name decides', async () => {
+    AuthService.serverUuid = null;
+    AuthService.serverName = 'den';
+    discover(OTHER, OURS);
+    await expect(AuthService.autoProbe()).resolves.toBe(true);
+    expect(update).toHaveBeenCalledWith(OURS.fullUrl, 'den');
+  });
+
+  test('without an id or a name, only a lone server is used', async () => {
+    AuthService.serverUuid = null;
+    discover(OTHER, OURS);
+    await expect(AuthService.autoProbe()).resolves.toBe(false);
+    expectUntouched();
+
+    jest.resetModules();
+    discover(OURS);
+    await expect(AuthService.autoProbe()).resolves.toBe(true);
+    expect(update).toHaveBeenCalledWith(OURS.fullUrl, 'den');
   });
 });

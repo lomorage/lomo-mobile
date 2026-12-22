@@ -357,11 +357,31 @@ class AuthService {
       DeviceEventEmitter.emit('onServerUrlChanged', url);
   }
 
+  // The id a server reports at /system (see applySystemInfo), null when it doesn't answer or is
+  // too old to have one. fetch() instead of axios bypasses our interceptors, and no token is
+  // sent: this may be somebody else's server.
+  async _probeServer(url) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`${url}/system`, { method: 'GET', signal: controller.signal });
+      const info = response.status === 200 ? await response.json().catch(() => null) : null;
+      return { reachable: true, uuid: (info && typeof info.UUID === 'string' && info.UUID) || null };
+    } catch (e) {
+      console.log(`[AuthService] Auto-probe: ${url} not reachable: ${e.message}`);
+      return { reachable: false, uuid: null };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
   /**
-   * Scans the local network via mDNS and reconnects to the Lomorage server.
-   * If a stored server name is known, prefers the matching server.
-   * Otherwise, tries each discovered server for connectivity and uses the first one that responds.
-   * Returns true if a server was found and the URL was updated (or confirmed).
+   * Scans the local network via mDNS and reconnects to the server this account is on.
+   * That server is recognised by its id. Another Lomorage server on the same network is never
+   * used: it would get this account's token, answer 401, and sign the user out.
+   * Only when the id isn't known (an old server) does the stored name decide, or, without a
+   * name match, being the only server found.
+   * Returns true if the server was found and the URL was updated (or confirmed).
    */
   async autoProbe() {
     if (this.isProbing) return false;
@@ -383,48 +403,33 @@ class AuthService {
 
       console.log(`[AuthService] Auto-probe: found ${discovered.length} server(s):`, discovered.map(s => s.name));
 
-      // 1. If we have a stored name, prefer an exact match
-      if (this.serverName) {
-        const match = discovered.find(s => s.name === this.serverName);
-        if (match) {
-          await this.setLocalUrl(match.fullUrl);
-          if (stale()) return false; // signed in again while that was being saved
-          if (match.fullUrl !== this.serverUrl) {
-            console.log(`[AuthService] Auto-probe: matched by name, new address: ${match.fullUrl}`);
-            await this.updateServerUrl(match.fullUrl);
-          } else {
-            console.log(`[AuthService] Auto-probe: matched by name, same address confirmed.`);
-          }
-          return true;
-        }
-        console.log(`[AuthService] Auto-probe: no server matching name "${this.serverName}", trying all discovered...`);
+      const named = this.serverName ? discovered.filter(s => s.name === this.serverName) : [];
+      let candidates;
+      if (this.serverUuid) {
+        // The likeliest first; the id decides.
+        candidates = [...named, ...discovered.filter(s => !named.includes(s))];
+      } else if (named.length > 0) {
+        candidates = named;
+      } else {
+        candidates = discovered.length === 1 ? discovered : [];
       }
 
-      // 2. No name match (or no name stored): try each server for connectivity
-      //    Use fetch() instead of axios to completely bypass our interceptor
-      for (const server of discovered) {
-        try {
-          console.log(`[AuthService] Auto-probe: testing connectivity at ${server.fullUrl}`);
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 3000);
-          const response = await fetch(`${server.fullUrl}/`, {
-            method: 'GET',
-            signal: controller.signal,
-          });
-          clearTimeout(timeoutId);
-          if (stale()) return false;
-          // Any response means the server is reachable
-          console.log(`[AuthService] Auto-probe: ${server.fullUrl} is reachable (status ${response.status}). Updating.`);
-          await this.setLocalUrl(server.fullUrl);
-          if (stale()) return false;
-          await this.updateServerUrl(server.fullUrl, server.name);
-          return true;
-        } catch (e) {
-          console.log(`[AuthService] Auto-probe: ${server.fullUrl} not reachable: ${e.message}`);
+      for (const server of candidates) {
+        const { reachable, uuid } = await this._probeServer(server.fullUrl);
+        if (stale()) return false;
+        if (!reachable) continue;
+        if (this.serverUuid && uuid !== this.serverUuid) {
+          console.log(`[AuthService] Auto-probe: ${server.fullUrl} is another server, skipping.`);
+          continue;
         }
+        console.log(`[AuthService] Auto-probe: found our server at ${server.fullUrl}`);
+        await this.setLocalUrl(server.fullUrl);
+        if (stale()) return false; // signed in again while that was being saved
+        await this.updateServerUrl(server.fullUrl, server.name);
+        return true;
       }
 
-      console.log('[AuthService] Auto-probe: no reachable server found.');
+      console.log('[AuthService] Auto-probe: our server was not found.');
       return false;
     } catch (error) {
       console.error('[AuthService] Auto-probe error:', error);
