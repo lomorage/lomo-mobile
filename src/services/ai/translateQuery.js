@@ -1,37 +1,17 @@
-import axios from 'axios';
 import { createTranslator, DEFAULT_LOCALE } from '../../i18n/messages';
 import { SMART_TAGS } from '../../i18n/searchTags';
+import { PHOTO_TERM_ROWS, STOP_WORDS } from './zhPhotoTerms';
 
-// Local translation dictionary to bypass network requests for common search keywords
-export const LOCAL_TRANSLATION_DICT = {
-  '猫': 'cat', '猫咪': 'cat', '小猫': 'cat',
-  '狗': 'dog', '狗狗': 'dog', '小狗': 'dog',
-  '海滩': 'beach', '沙滩': 'beach', '海边': 'beach',
-  '食物': 'food', '美食': 'food', '吃': 'food', '菜': 'food',
-  '风景': 'scenery', '风景照': 'scenery', '山水': 'scenery',
-  '花': 'flower', '花卉': 'flower', '鲜花': 'flower',
-  '截图': 'screenshot', '屏幕截图': 'screenshot',
-  '汽车': 'car', '车': 'car', '小汽车': 'car',
-  '宝宝': 'baby', '婴儿': 'baby', '小孩': 'baby', '孩子': 'baby',
-  '森林': 'forest', '树木': 'forest', '树': 'forest',
-  '雪山': 'snow mountain', '雪': 'snow', '下雪': 'snow',
-  '夜景': 'night view', '晚上': 'night', '夜里': 'night',
-  '建筑': 'building', '房子': 'building', '大楼': 'building',
-  '咖啡': 'coffee', '下午茶': 'coffee',
-  '自行车': 'bicycle', '单车': 'bicycle', '脚踏车': 'bicycle',
-  '运动': 'sports', '健身': 'sports', '跑步': 'sports',
-  '旅行': 'travel', '旅游': 'travel', '游玩': 'travel',
-  '海洋': 'ocean', '大海': 'ocean', '海': 'ocean',
-  '红叶': 'autumn leaves', '枫叶': 'autumn leaves', '秋天': 'autumn',
-  '音乐': 'music', '乐器': 'music',
-  '人': 'person', '人们': 'people', '大家': 'people',
-  '女人': 'woman', '女生': 'woman', '男人': 'man', '男生': 'man',
-  '天空': 'sky', '云': 'cloud', '蓝天': 'sky',
-  '水': 'water', '河流': 'river', '江河': 'river', '湖泊': 'river',
-  '草地': 'grassland', '草': 'grass', '绿草': 'grass',
-  '电脑': 'computer', '手机': 'phone', '数码': 'digital',
-  '书': 'book', '阅读': 'book', '书籍': 'book'
-};
+// Offline Chinese -> English term table (see zhPhotoTerms.js). Kept under its old name:
+// exact whole-phrase lookups and the tests use it.
+export const LOCAL_TRANSLATION_DICT = Object.fromEntries(
+  PHOTO_TERM_ROWS.flatMap(([english, spellings]) => spellings.split(' ').map(zh => [zh, english]))
+);
+const STOP_SET = new Set(STOP_WORDS);
+const LONGEST_TERM = Math.max(
+  ...Object.keys(LOCAL_TRANSLATION_DICT).map(k => k.length),
+  ...STOP_WORDS.map(w => w.length)
+);
 
 const CJK_PATTERN = /[一-龥]/;
 
@@ -47,8 +27,52 @@ export function containsChinese(text) {
   return CJK_PATTERN.test(text);
 }
 
-// Maps localized shortcuts to CLIP's English terms offline, then uses the
-// existing Chinese translation path for queries outside the built-in terms.
+// Splits a Chinese query into known photo terms, longest match first ("山上的日落" ->
+// mountain, sunset). Words with no picture content (的, 照片, ...) are skipped. Latin words
+// and digits in the query are kept. Characters we do not know are counted, not translated.
+export function segmentChinese(text) {
+  const chars = Array.from(String(text).normalize('NFC').toLowerCase());
+  const english = [];
+  let matched = 0;
+  let unmatched = 0;
+  let latin = '';
+  const flushLatin = () => {
+    const word = latin.replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim();
+    if (word) english.push(word);
+    latin = '';
+  };
+  for (let i = 0; i < chars.length;) {
+    if (!CJK_PATTERN.test(chars[i])) {
+      latin += chars[i];
+      i += 1;
+      continue;
+    }
+    flushLatin();
+    let hit = null;
+    for (let len = Math.min(LONGEST_TERM, chars.length - i); len >= 1 && !hit; len -= 1) {
+      const piece = chars.slice(i, i + len).join('');
+      if (LOCAL_TRANSLATION_DICT[piece]) hit = { len, term: LOCAL_TRANSLATION_DICT[piece] };
+      else if (STOP_SET.has(piece)) hit = { len, term: null };
+    }
+    if (!hit) {
+      unmatched += 1;
+      i += 1;
+      continue;
+    }
+    if (hit.term) {
+      matched += hit.len;
+      english.push(hit.term);
+    }
+    i += hit.len;
+  }
+  flushLatin();
+  return { english: [...new Set(english)].join(' '), matched, unmatched };
+}
+
+// Maps a typed search query to English for the CLIP text encoder, entirely on the device:
+// localized tag labels and examples first, then the offline Chinese vocabulary. There is no
+// network call. A query we cannot translate is returned as typed: CLIP then finds little for
+// it, but OCR text, place names and dates still match the original words.
 export async function translateToEnglish(text, locale = DEFAULT_LOCALE) {
   if (locale !== DEFAULT_LOCALE) {
     const normalize = value => value.trim().normalize('NFC').toLocaleLowerCase(locale);
@@ -61,25 +85,12 @@ export async function translateToEnglish(text, locale = DEFAULT_LOCALE) {
 
   if (!containsChinese(text)) return text;
 
-  const cleanQuery = text.trim().toLowerCase();
-  const localMatch = LOCAL_TRANSLATION_DICT[cleanQuery];
-  if (localMatch) {
-    console.log(`[translateQuery] Local dictionary translation: "${text}" -> "${localMatch}"`);
-    return localMatch;
-  }
+  const exact = LOCAL_TRANSLATION_DICT[text.trim().toLowerCase()];
+  if (exact) return exact;
 
-  try {
-    const res = await axios.get(
-      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(text)}`,
-      { timeout: 5000, skipAutoProbe: true }
-    );
-    const translated = res.data?.[0]?.[0]?.[0];
-    if (translated) {
-      console.log(`[translateQuery] Online translated: "${text}" -> "${translated}"`);
-      return translated;
-    }
-  } catch (e) {
-    console.warn('[translateQuery] Online translation failed, using original:', e.message);
-  }
+  const { english, matched, unmatched } = segmentChinese(text);
+  // Mostly unknown characters (a name, a place) would turn into a wrong guess: keep the
+  // original instead.
+  if (english && matched > unmatched) return english;
   return text;
 }
