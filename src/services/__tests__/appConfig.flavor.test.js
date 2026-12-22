@@ -17,8 +17,11 @@ test('default build is the unchanged paid app', () => {
   const c = load({ LITE_VERSION: '9.9.9', LITE_VERSION_CODE: '99' });
   expect(c.android.package).toBe('com.wtao.lomo');
   expect(c.name).toBe('Lomorage');
-  expect(c.version).toBe('1.0.165');
-  expect(c.android.versionCode).toBe(1000165);
+  // The paid app's own version (app.json), whatever the Lite overrides say.
+  expect(c.version).toBe(appJson.expo.version);
+  expect(c.android.versionCode).toBe(appJson.expo.android.versionCode);
+  expect(c.version).not.toBe('9.9.9');
+  expect(c.android.versionCode).not.toBe(99);
   expect(c.android.googleServicesFile).toBe('./google-services.json');
   expect(c.extra.appFlavor).toBeUndefined();
   expect(c.plugins).toContainEqual(['./plugins/withLiteFlavor', { lite: false }]);
