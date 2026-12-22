@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "{{1}}은(는) 확인되지 않았으며 이 휴대전화에 남아 있습니다.",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "이 휴대폰에서 이미 삭제한 항목 중 {{1}}개가 Lomorage 컴퓨터에 더 이상 없습니다.",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}}은(는) 백업하지 않는 앨범에 있어 이 휴대전화에 그대로 남습니다.",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}}은(는) 백업에서 삭제한 항목입니다. 이 휴대전화에 그대로 남으며 직접 업로드하지 않으면 다시 백업되지 않습니다.",
   "{{1}} Photos": "{{1}} 사진",
   "{{1}} photos/sec{{2}}": "{{1}} 사진/sec{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} 이 전화에서 제거. 나머지는 삭제되지 않았습니다: {{2}}",

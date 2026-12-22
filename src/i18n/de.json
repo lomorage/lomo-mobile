@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "{{1}} konnte nicht bestätigt werden - sie bleiben auf diesem Telefon.",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "{{1}} zuvor von diesem Telefon gelöschte Elemente fehlen jetzt auf deinem Computer mit Lomorage.",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}} befinden sich in Alben, für die kein Backup erstellt wird. Sie bleiben auf diesem Telefon.",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}} hast du aus dem Backup gelöscht. Sie bleiben auf diesem Telefon und werden nur gesichert, wenn du sie selbst hochlädst.",
   "{{1}} Photos": "{{1}} Fotos",
   "{{1}} photos/sec{{2}}": "{{1}} Fotos/sec{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} von diesem Telefon entfernt. Der Rest wurde nicht gelöscht: {{2}}",

@@ -6,8 +6,8 @@ test('summarizes photos and videos, treating anything not video as a photo', () 
     { mediaType: 'video', total: 10, backedUp: 4, backedUpBytes: 40000, unknownSize: 1 },
     { mediaType: null, total: 2, backedUp: 2, backedUpBytes: 20, unknownSize: 0 },
   ]);
-  expect(summary.photos).toEqual({ total: 102, backedUp: 92, bytes: 9020, unknownSize: 0, excluded: 0, rejected: 0 });
-  expect(summary.videos).toEqual({ total: 10, backedUp: 4, bytes: 40000, unknownSize: 1, excluded: 0, rejected: 0 });
+  expect(summary.photos).toEqual({ total: 102, backedUp: 92, bytes: 9020, unknownSize: 0, excluded: 0, rejected: 0, removed: 0 });
+  expect(summary.videos).toEqual({ total: 10, backedUp: 4, bytes: 40000, unknownSize: 1, excluded: 0, rejected: 0, removed: 0 });
   expect(summary.total).toBe(112);
   expect(summary.backedUp).toBe(96);
   expect(summary.notBackedUp).toBe(16);
@@ -84,4 +84,12 @@ test('describes when the last backup happened', () => {
   expect(describeWhen(new Date(2026, 9, 7, 9, 5).getTime(), now)).toBe('yesterday at 9:05 AM');
   expect(describeWhen(new Date(2026, 9, 3, 18, 40).getTime(), now)).toBe('Oct 3 at 6:40 PM');
   expect(describeWhen(new Date(2025, 0, 2, 8, 0).getTime(), now)).toBe('Jan 2, 2025 at 8:00 AM');
+});
+
+test('photos deleted from the backup by the user are not "still to back up"', () => {
+  const summary = summarizeBackup([
+    { mediaType: 'photo', total: 10, backedUp: 5, backedUpBytes: 50, unknownSize: 0, excluded: 1, rejected: 1, removed: 2 },
+  ]);
+  expect(summary.removed).toBe(2);
+  expect(summary.notBackedUp).toBe(1);
 });

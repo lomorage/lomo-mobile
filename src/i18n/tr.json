@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "{{1}} doğrulanamadı; bu telefonda kalacak.",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "Daha önce bu telefondan silinen {{1}} öğe artık Lomorage bilgisayarınızda da yok.",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}} yedeklenmeyen albümlerde bulunuyor ve bu telefonda kalacak.",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}} yedekten sildiğiniz öğeler. Bu telefonda kalır ve siz yüklemedikçe yeniden yedeklenmez.",
   "{{1}} Photos": "{{1}} Fotoğraflar",
   "{{1}} photos/sec{{2}}": "{{1}} fotoğraf/sec{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} bu telefondan kaldırıldı. Gerisi silinmedi: {{2}}",

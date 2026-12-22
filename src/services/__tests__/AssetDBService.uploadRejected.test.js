@@ -82,7 +82,7 @@ describe('a database without the refused-upload columns', () => {
     });
 
     await expect(AssetDBService.getLocalHashesMap()).resolves.toEqual({
-      a1: { hash: 'h1', modificationTime: 7, uploaded: true, uploadRejected: false, uploadRejectedReason: null },
+      a1: { hash: 'h1', modificationTime: 7, uploaded: true, uploadRejected: false, uploadRejectedReason: null, removedFromBackup: false },
     });
   });
 

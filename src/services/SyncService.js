@@ -884,6 +884,24 @@ class SyncService {
         if (this.remoteTree && this.remoteTree.hash &&
           monthLevelData.Hash === this.remoteTree.hash) {
           console.log('[SyncService] Remote tree unchanged (root hash match), skipping update');
+          // The rows can still disagree with the tree, e.g. a photo whose delete failed on the
+          // phone after it was gone from the server: without this it would stay until the next
+          // change on the server. A count is cheap; the full reconcile runs only on a mismatch.
+          try {
+            await AssetDBService.init();
+            const rows = await this._remoteRowsToKeep(this.remoteTree);
+            const row = await AssetDBService.db?.getFirstAsync('SELECT COUNT(*) AS n FROM MediaAsset WHERE isLocal = 0');
+            if (row && row.n !== rows.length && isCurrent()) {
+              console.log(`[SyncService] ${row.n} remote rows but ${rows.length} in the tree; reconciling`);
+              const applied = await AssetDBService.syncRemoteAssets(rows, { withNames: namesOwned, isCurrent });
+              if (applied !== false) {
+                await AssetDBService.syncUploadedStatus();
+                require('react-native').DeviceEventEmitter.emit('remoteAssetsUpdated');
+              }
+            }
+          } catch (e) {
+            console.warn('[SyncService] Checking remote rows against the tree failed:', e?.message);
+          }
           return this.remoteTree;
         }
 
@@ -1022,7 +1040,7 @@ class SyncService {
 
         // Insert into local SQLite cache for Photo Map and Gallery Grid
         await AssetDBService.init();
-        const remoteAssets = Array.from(newRoot.assetsMap.values());
+        const remoteAssets = await this._remoteRowsToKeep(newRoot);
         const applied = await AssetDBService.syncRemoteAssets(remoteAssets, { withNames: namesOwned, isCurrent });
         if (applied === false) return null;
         // Sync the DB uploaded status
@@ -1052,6 +1070,14 @@ class SyncService {
         throw netError;
       }
     });
+  }
+
+  // The tree's photos minus the ones the user deleted whose delete the server hasn't confirmed
+  // yet (RemoteDeleteQueue): their rows were taken away when deleted and must not come back.
+  async _remoteRowsToKeep(tree) {
+    const all = Array.from(tree.assetsMap.values());
+    const pending = await AssetDBService.getPendingRemoteDeleteHashes(AuthService.getAccountId());
+    return pending.size === 0 ? all : all.filter(node => !pending.has(node.hash));
   }
 
   /**

@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "{{1}} tidak dapat dikonfirmasi dan akan tetap ada di ponsel ini.",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "Ada {{1}} item yang sudah dihapus dari ponsel ini dan tidak lagi ada di komputer Lomorage.",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}} berada di album yang tidak dicadangkan dan akan tetap tersimpan di ponsel ini.",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}} Anda hapus dari cadangan. Item ini tetap di ponsel dan tidak dicadangkan lagi kecuali Anda mengunggahnya sendiri.",
   "{{1}} Photos": "{{1}} Foto",
   "{{1}} photos/sec{{2}}": "{{1}} foto / sec{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} dihapus dari ponsel ini. sisanya tidak dihapus: {{2}}",

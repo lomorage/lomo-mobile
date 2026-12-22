@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "تعذّر تأكيد {{1}}، وستبقى على هذا الهاتف.",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "عدد العناصر المحذوفة سابقًا من هذا الهاتف ولم تعد موجودة على حاسوب Lomorage: {{1}}.",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}} في ألبومات غير مشمولة في النسخ الاحتياطي، وستبقى على هذا الهاتف.",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}} حذفتها من النسخة الاحتياطية، وستبقى على هذا الهاتف ولن يُنسخ احتياطيًا مرة أخرى إلا إذا رفعتها بنفسك.",
   "{{1}} Photos": "صور {{1}}",
   "{{1}} photos/sec{{2}}": "{{1}} صورة في الثانية{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} أزيلت من هذا الهاتف ولم تحذف البقية: {{2}}",

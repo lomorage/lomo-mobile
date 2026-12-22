@@ -101,6 +101,7 @@ export default function BackupSummaryScreen({ navigation }) {
                 notBackedUp: backup.notBackedUp,
                 skipped: backup.skipped,
                 rejected: backup.rejected,
+                removed: backup.removed,
                 refusedKinds,
                 // What the computer listed just now for the photos freed from this phone: the
                 // check above only covers what is still on the phone.
@@ -264,6 +265,11 @@ export default function BackupSummaryScreen({ navigation }) {
                 {result.skipped > 0 && (
                     <Text style={styles.note}>
                         {t("{{1}} in albums you don't back up — they stay on this phone.", { 1: number(result.skipped) })}
+                    </Text>
+                )}
+                {result.removed > 0 && (
+                    <Text style={styles.note}>
+                        {t('{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.', { 1: number(result.removed) })}
                     </Text>
                 )}
                 {result.rejected > 0 && (

@@ -32,6 +32,7 @@ jest.mock('expo-crypto', () => ({
 jest.mock('../AssetDBService', () => ({
   init: jest.fn().mockResolvedValue(),
   syncRemoteAssets: jest.fn().mockResolvedValue(),
+  getPendingRemoteDeleteHashes: jest.fn().mockResolvedValue(new Set()),
   syncUploadedStatus: jest.fn().mockResolvedValue(),
   insertRemoteAssets: jest.fn().mockResolvedValue(),
   getRemoteAssetsWithoutGeo: jest.fn().mockResolvedValue([]),

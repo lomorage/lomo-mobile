@@ -204,7 +204,9 @@ class AutoBackupManager {
         // already cover this case there.
         if (Platform.OS !== 'android' || !this.autoBackupEnabled) return;
         try {
-            const pendingCount = GalleryStore.getAssets().filter(a => a.status === 'local').length;
+            // Only what the backup will actually try: refused files and photos deleted from the
+            // backup by the user wait for nothing, so they must not keep the reminder going.
+            const pendingCount = this._queueable(GalleryStore.getAssets()).length;
             if (pendingCount === 0) return;
 
             const { status } = await Notifications.getPermissionsAsync();
@@ -357,6 +359,19 @@ class AutoBackupManager {
         }
     }
 
+    /**
+     * Whether the user deleted this photo from the backup ("Delete from Backup"): it stays on the
+     * phone and is uploaded again only by hand (AssetDBService removedFromBackup).
+     */
+    _isRemovedFromBackup(assetId) {
+        try {
+            const SyncService = require('./SyncService').default;
+            return SyncService.localHashCache?.[assetId]?.removedFromBackup === true;
+        } catch {
+            return false;
+        }
+    }
+
     /** Whether this asset failed to read from the library recently and is sitting out. */
     _isSetAside(assetId) {
         const at = this.unreadableIds.get(assetId);
@@ -380,7 +395,8 @@ class AutoBackupManager {
      * sitting out after a failed read.
      */
     _queueable(assets) {
-        return assets.filter(a => a.status === 'local' && !this._isRejected(a.id) && !this._isSetAside(a.id));
+        return assets.filter(a => a.status === 'local' && !this._isRejected(a.id)
+            && !this._isRemovedFromBackup(a.id) && !this._isSetAside(a.id));
     }
 
     // Called whenever the gallery is updated
@@ -971,6 +987,9 @@ TaskManager.defineTask(BACKGROUND_BACKUP_TASK, async () => {
                 if (this._isRejected(asset.id)) {
                     continue; // the server refused these bytes already; sending them again cannot help
                 }
+                if (this._isRemovedFromBackup(asset.id)) {
+                    continue; // deleted from the backup by the user; uploaded again only by hand
+                }
                 // Using the DB-derived 'uploaded' flag directly!
                 const isSynced = cached?.uploaded === true;
                 if (!isSynced) {
@@ -985,7 +1004,7 @@ TaskManager.defineTask(BACKGROUND_BACKUP_TASK, async () => {
             // so it must not hold the scan open looking for work that will never run.
             const allSynced = assets.length > 0 && assets.every(a => {
                 const row = SyncService.localHashCache[a.id];
-                return row?.uploaded === true || this._isRejected(a.id);
+                return row?.uploaded === true || this._isRejected(a.id) || this._isRemovedFromBackup(a.id);
             });
             if (allSynced) {
                 console.log('[BackgroundTask] Found fully-synced boundary, stopping scan.');

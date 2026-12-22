@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "有 {{1}} 个项目的备份无法确认，将保留在手机上。",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "有 {{1}} 个已从手机移除的项目在电脑上找不到了。",
   "{{1}} in albums you don't back up — they stay on this phone.": "有 {{1}} 个项目位于已跳过备份的相册中，将保留在手机上。",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "有 {{1}} 个项目已被你从备份中删除，将保留在手机上，除非你手动上传，否则不会再次备份。",
   "{{1}} Photos": "{{1}} 张照片",
   "{{1}} photos/sec{{2}}": "每秒 {{1}} 张照片{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "已从此手机移除 {{1}} 项。其余项目未删除：{{2}}",

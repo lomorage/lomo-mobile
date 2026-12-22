@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "ไม่สามารถยืนยัน {{1}} ได้ และรายการเหล่านี้จะยังอยู่ในโทรศัพท์เครื่องนี้",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "มี {{1}} รายการที่เคยลบออกจากโทรศัพท์และตอนนี้ไม่อยู่บนคอมพิวเตอร์ Lomorage แล้ว",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}} อยู่ในอัลบั้มที่ไม่ได้สำรองข้อมูล และจะยังอยู่ในโทรศัพท์เครื่องนี้",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}} ที่คุณลบออกจากข้อมูลสำรอง จะยังอยู่ในโทรศัพท์นี้และจะไม่ถูกสำรองอีกจนกว่าคุณจะอัปโหลดเอง",
   "{{1}} Photos": "{{1}} ภาพถ่าย",
   "{{1}} photos/sec{{2}}": "{{1}} ภาพ/ เซก{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} เอาออกจากโทรศัพท์นี้ ที่เหลือไม่ได้ถูกลบ: {{2}}",

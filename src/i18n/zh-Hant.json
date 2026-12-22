@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "有 {{1}} 個項目的備份無法確認，將保留在手機上。",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "有 {{1}} 個已從手機移除的項目在電腦上找不到了。",
   "{{1}} in albums you don't back up — they stay on this phone.": "有 {{1}} 個項目位於已跳過備份的相簿中，將保留在手機上。",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "有 {{1}} 個項目已被你從備份中刪除，將保留在手機上，除非你手動上傳，否則不會再次備份。",
   "{{1}} Photos": "{{1}} 張照片",
   "{{1}} photos/sec{{2}}": "每秒 {{1}} 張照片{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "已從此手機移除 {{1}} 項。其餘項目未刪除：{{2}}",
