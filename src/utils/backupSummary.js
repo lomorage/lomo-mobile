@@ -3,7 +3,7 @@
 
 import { english } from '../i18n/messages';
 
-const emptyGroup = () => ({ total: 0, backedUp: 0, bytes: 0, unknownSize: 0, excluded: 0, rejected: 0 });
+const emptyGroup = () => ({ total: 0, backedUp: 0, bytes: 0, unknownSize: 0, excluded: 0, rejected: 0, removed: 0 });
 
 export function summarizeBackup(rows) {
   const photos = emptyGroup();
@@ -16,6 +16,7 @@ export function summarizeBackup(rows) {
     group.unknownSize += row.unknownSize || 0;
     group.excluded += row.excluded || 0;
     group.rejected += row.rejected || 0;
+    group.removed += row.removed || 0;
   }
   const total = photos.total + videos.total;
   const backedUp = photos.backedUp + videos.backedUp;
@@ -25,6 +26,9 @@ export function summarizeBackup(rows) {
   // (UploadService isPermanentReject). Counted apart from notBackedUp: nothing is waiting to
   // happen to these, so reporting them as "still to back up" would never stop being wrong.
   const rejected = photos.rejected + videos.rejected;
+  // not backed up because the user deleted them from the backup ("Delete from Backup"): they
+  // wait for an upload by hand, not for the backup.
+  const removed = photos.removed + videos.removed;
   return {
     photos,
     videos,
@@ -32,7 +36,8 @@ export function summarizeBackup(rows) {
     backedUp,
     skipped,
     rejected,
-    notBackedUp: total - backedUp - skipped - rejected,
+    removed,
+    notBackedUp: total - backedUp - skipped - rejected - removed,
     backedUpBytes: photos.bytes + videos.bytes,
     // some backed-up items have no recorded size yet, so backedUpBytes is a lower bound
     sizeIsPartial: photos.unknownSize + videos.unknownSize > 0,

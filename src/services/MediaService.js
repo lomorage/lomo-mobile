@@ -14,12 +14,17 @@ import { logMetric } from '../utils/scaleMetrics';
 // because "granted" stayed false.
 export const MEDIA_PERMISSIONS = ['photo', 'video'];
 
+// lomod's reason for a photo it no longer has (common.ErrAssetNotExistForUser), e.g. one deleted
+// from another device or by an earlier attempt whose answer never arrived. It is gone, which is
+// what was asked: counting it as kept would leave its row on the phone with nothing behind it.
+const ALREADY_GONE = 'Asset not exist for the user';
+
 // The items of a DELETE /asset answer the server did not delete: [{ id, reason }]. An answer
 // without per-item results (not lomod's shape) counts as all deleted, as before.
 export function failedDeletes(data) {
   const list = Array.isArray(data?.List) ? data.List : [];
   return list
-    .filter(item => item && item.Result === false)
+    .filter(item => item && item.Result === false && item.Reason !== ALREADY_GONE)
     .map(item => ({ id: item.ID, reason: item.Reason || '' }));
 }
 
@@ -559,9 +564,10 @@ class MediaService {
       });
 
       // Each item's own result (see deleteRemoteAsset): the ones the server kept.
-      const failed = failedDeletes(response.data).map(f => f.id);
+      const refused = failedDeletes(response.data);
+      const failed = refused.map(f => f.id);
       if (failed.length > 0) console.warn(`[MediaService] The server kept ${failed.length} of ${items.length} assets.`);
-      return { failed };
+      return { failed, reasons: refused.map(f => f.reason) };
     } catch (error) {
       console.error('[MediaService] Error deleting remote assets in bulk:', error.message);
       throw error;

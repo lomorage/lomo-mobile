@@ -18,6 +18,7 @@
   "{{1}} couldn't be confirmed — they stay on this phone.": "Không thể xác nhận {{1}}; các mục này vẫn sẽ được giữ trên điện thoại này.",
   "{{1}} freed from this phone are no longer on your Lomorage computer.": "Có {{1}} mục đã xóa khỏi điện thoại này và không còn trên máy tính chạy Lomorage.",
   "{{1}} in albums you don't back up — they stay on this phone.": "{{1}} nằm trong các album không được sao lưu. Chúng vẫn sẽ được giữ trên điện thoại này.",
+  "{{1}} you deleted from the backup — they stay on this phone and are not backed up again unless you upload them.": "{{1}} bạn đã xóa khỏi bản sao lưu. Chúng vẫn ở trên điện thoại này và sẽ không được sao lưu lại trừ khi bạn tự tải lên.",
   "{{1}} Photos": "{{1}} ảnh chụp",
   "{{1}} photos/sec{{2}}": "{{1}} ảnh chụp/sec{{2}}",
   "{{1}} removed from this phone. The rest were not deleted: {{2}}": "{{1}} được gỡ khỏi điện thoại này, còn lại chưa bị xóa: {{2}}",

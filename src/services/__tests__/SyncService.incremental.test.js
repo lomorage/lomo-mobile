@@ -31,6 +31,7 @@ jest.mock('expo-crypto', () => ({
 jest.mock('../AssetDBService', () => ({
   init: jest.fn().mockResolvedValue(),
   syncRemoteAssets: jest.fn().mockResolvedValue(),
+  getPendingRemoteDeleteHashes: jest.fn().mockResolvedValue(new Set()),
   syncUploadedStatus: jest.fn().mockResolvedValue(),
   insertRemoteAssets: jest.fn().mockResolvedValue(),
   getRemoteAssetsWithoutGeo: jest.fn().mockResolvedValue([]),
@@ -431,5 +432,15 @@ describe('SyncService Incremental Remote Sync', () => {
       DeviceEventEmitter.emit = originalEmit;
       AssetDBService.db = null;
     }
+  });
+});
+
+describe('photos deleted from the backup, not yet confirmed by the server', () => {
+  test('are left out of the rows written from the listing', async () => {
+    const AssetDBService = require('../AssetDBService');
+    const SyncService = require('../SyncService').default;
+    const tree = { assetsMap: new Map([['a', { hash: 'a' }], ['b', { hash: 'b' }]]) };
+    AssetDBService.getPendingRemoteDeleteHashes.mockResolvedValueOnce(new Set(['b']));
+    await expect(SyncService._remoteRowsToKeep(tree)).resolves.toEqual([{ hash: 'a' }]);
   });
 });

@@ -194,4 +194,19 @@ describe('a file the server refuses for good', () => {
         expect(SyncService.localHashCache['avif'].uploadRejected).toBe(false);
         expect(AutoBackupManager.rejectedSessionCount).toBe(0);
     });
+
+    test('a photo the user deleted from the backup is left out, and back in once uploaded by hand', () => {
+        SyncService.localHashCache['gone'] = { hash: 'h-gone', uploaded: false, removedFromBackup: true };
+        GalleryStore.setAssets([
+            { id: 'gone', status: 'local', hash: 'h-gone' },
+            { id: 'jpg', status: 'local', hash: 'h-jpg' },
+        ]);
+        AutoBackupManager.syncQueueWithGallery();
+        expect(AutoBackupManager.queue.map(a => a.id)).toEqual(['jpg']);
+
+        AutoBackupManager.queue = [];
+        SyncService.localHashCache['gone'].removedFromBackup = false;
+        AutoBackupManager.syncQueueWithGallery();
+        expect(AutoBackupManager.queue.map(a => a.id)).toContain('gone');
+    });
 });
