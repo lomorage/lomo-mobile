@@ -19,6 +19,12 @@ grep -q "versionCode $VERSION_CODE" android/app/build.gradle \
 grep -q "versionName \"$VERSION\"" android/app/build.gradle \
   || { echo "android/app/build.gradle versionName does not match app.json ($VERSION)" >&2; exit 1; }
 
+# app.config.js reads GOOGLE_MAPS_API_KEY at prebuild time. Without it the build still succeeds,
+# but the app crashes as soon as the Photo Map opens.
+MAPS_META="com.google.android.geo.API_KEY"
+grep -qE "$MAPS_META\"[^>]*android:value=\"[^\"]+\"" android/app/src/main/AndroidManifest.xml \
+  || { echo "No Google Maps API key in android/. Set GOOGLE_MAPS_API_KEY in .env, then run: npx expo prebuild -p android" >&2; exit 1; }
+
 echo "==> Building AAB"
 bundle exec fastlane android build_release
 
@@ -26,6 +32,9 @@ bundle exec fastlane android build_release
 echo "==> Verifying AAB version"
 unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aqF "$VERSION" \
   || { echo "Built AAB is not version $VERSION; aborting before upload" >&2; exit 1; }
+
+unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aqF "$MAPS_META" \
+  || { echo "Built AAB has no Google Maps API key; aborting before upload" >&2; exit 1; }
 
 echo "==> Uploading to production (completed = 100% rollout)"
 bundle exec fastlane run upload_to_play_store \
