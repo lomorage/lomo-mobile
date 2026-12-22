@@ -54,9 +54,9 @@ export function formatMB(mb) {
 // to the server-provided summary for reasons we don't know yet.
 export function diskSummary(disk, t) {
     const parts = [];
-    if (disk.powerOnYears != null) {
-        parts.push(t('In use for about {{1}} years', { 1: disk.powerOnYears }));
-    }
+    // The age is a phrase without a full stop in every language, so it gets its own line
+    // ("In use for about 2.1 years No problems found." read as one run-on sentence).
+    const age = disk.powerOnYears != null ? t('In use for about {{1}} years', { 1: disk.powerOnYears }) : null;
     const reasonText = {
         bad_sectors: t('Damaged areas were found. Back up your photos and replace this disk soon.'),
         smart_failed: t('This disk reports it is failing. Replace it soon.'),
@@ -75,5 +75,5 @@ export function diskSummary(disk, t) {
         }
     }
     if (!usedReason && disk.summary) return disk.summary;
-    return parts.join(' ');
+    return [age, parts.join(' ')].filter(Boolean).join('\n');
 }

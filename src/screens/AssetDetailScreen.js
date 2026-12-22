@@ -29,6 +29,8 @@ import AssetDBService from '../services/AssetDBService';
 import PhoneAlbumService from '../services/PhoneAlbumService';
 import GalleryStore from '../store/GalleryStore';
 import ZoomableMedia from '../components/ZoomableMedia';
+import ChoiceSheet from '../components/ChoiceSheet';
+import { needsChoiceSheet } from '../utils/choiceSheet';
 import { useServerEpoch } from '../hooks/useServerEpoch';
 import { withRetryBuster } from '../hooks/useImageRetry';
 import { isNotFoundImageError } from '../utils/imageErrors';
@@ -281,6 +283,12 @@ export function AssetVideoPlayer({ uri, style, shouldPlay, nativeControls = fals
 export default function AssetDetailScreen({ route, navigation }) {
     const { t, locale } = useLanguage();
     const flatListRef = useRef(null);
+    // Alert.alert, or a ChoiceSheet where the native dialog cannot show every button.
+    const [choiceSheet, setChoiceSheet] = useState(null);
+    const showChoices = (title, message, buttons) => {
+        if (needsChoiceSheet(Platform.OS, buttons)) setChoiceSheet({ title, message, buttons });
+        else Alert.alert(title, message, buttons);
+    };
     const { initialIndex, source = 'gallery' } = route.params;
     const [assets, setAssets] = useState(GalleryStore.getAssets(source));
     // Latest list for async callbacks (a response can arrive after the list changed).
@@ -690,14 +698,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                 } else {
                     GalleryStore.setAssets(newAssets, source);
                     setAssets(newAssets);
-                    if (currentIndex >= newAssets.length) {
-                        const newIndex = newAssets.length - 1;
-                        setCurrentIndex(newIndex);
-                        // Fix blank screen: force FlatList to scroll to the new last item
-                        setTimeout(() => {
-                            flatListRef.current?.scrollToIndex({ index: newIndex, animated: false });
-                        }, 50);
-                    }
+                    if (currentIndex >= newAssets.length) showNewLast(newAssets.length);
                 }
             } catch (e) {
                 setToastMessage(t('Failed to remove'));
@@ -911,6 +912,17 @@ export default function AssetDetailScreen({ route, navigation }) {
         }
     };
 
+    // The last photo was removed: show the one before it. The pager stays at the removed page's
+    // offset on its own, so without the scroll the screen was blank while the footer already
+    // named the previous photo (and a swipe then skipped that photo).
+    const showNewLast = (newLength) => {
+        const newIndex = newLength - 1;
+        setCurrentIndex(newIndex);
+        setTimeout(() => {
+            flatListRef.current?.scrollToIndex({ index: newIndex, animated: false });
+        }, 50);
+    };
+
     const handleDelete = async () => {
         if (!currentAsset || !currentAsset.id) return;
         
@@ -993,7 +1005,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                     if (newAssets.length === 0) {
                         if (navigation.canGoBack()) navigation.goBack();
                     } else if (currentIndex >= newAssets.length) {
-                        setCurrentIndex(newAssets.length - 1);
+                        showNewLast(newAssets.length);
                     }
                 } else {
                     // Update isLocal status in SQLite
@@ -1045,7 +1057,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                 { text: t('Delete'), style: "destructive", onPress: () => executeDelete('remote') }
             ]);
         } else if (currentAsset.status === 'synced') {
-            Alert.alert(t('Delete Photo'), t('Delete this item from device and Lomorage backup?'), [
+            showChoices(t('Delete Photo'), t('Delete this item from device and Lomorage backup?'), [
                 { text: t('Cancel'), style: "cancel" },
                 { text: t('Delete from Backup'), style: "destructive", onPress: () => executeDelete('remote') },
                 { text: t('Delete from Device'), style: "destructive", onPress: () => executeDelete('local') },
@@ -1714,6 +1726,14 @@ export default function AssetDetailScreen({ route, navigation }) {
                     </TouchableOpacity>
                 </Animated.View>
             )}
+
+            <ChoiceSheet
+                visible={!!choiceSheet}
+                title={choiceSheet?.title}
+                message={choiceSheet?.message}
+                buttons={choiceSheet?.buttons}
+                onClose={() => setChoiceSheet(null)}
+            />
         </View>
     );
 }

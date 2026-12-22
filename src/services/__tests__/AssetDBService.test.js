@@ -63,6 +63,47 @@ describe('AssetDBService', () => {
     expect(mockSpies.execAsync).toHaveBeenCalledWith(expect.stringContaining('ALTER TABLE MediaAsset ADD COLUMN filename TEXT'));
   });
 
+  test('an exclusive transaction\'s own connection waits for a busy database instead of failing', async () => {
+    // expo-sqlite gives the task a new connection (busy timeout 0); a write in progress on the
+    // main connection made its writes fail with "database is locked".
+    const txn = { execAsync: jest.fn(async () => {}) };
+    mockSpies.withExclusiveTransactionAsync.mockImplementation(async (cb) => cb(txn));
+    const seen = [];
+    await AssetDBService.db.withExclusiveTransactionAsync(async (t) => { seen.push(t); });
+    expect(txn.execAsync).toHaveBeenCalledWith('PRAGMA busy_timeout = 5000;');
+    expect(seen).toEqual([txn]);
+  });
+
+  test('a transaction started while another one runs waits for it instead of running alongside', async () => {
+    // Two transactions at once means two connections; the second one's executeSync blocked the
+    // JS thread on the first one's lock while the first one needed that thread to commit.
+    const order = [];
+    let releaseA;
+    const aHolding = new Promise((resolve) => { releaseA = resolve; });
+    mockSpies.withExclusiveTransactionAsync.mockImplementation(async (cb) => cb({ execAsync: async () => {} }));
+    const a = AssetDBService.db.withExclusiveTransactionAsync(async () => {
+      order.push('A-start');
+      await aHolding; // A is mid-transaction (awaiting a native call) ...
+      order.push('A-end');
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    // ... when unrelated code (e.g. a delete) starts B: _inLock is true right now.
+    const b = AssetDBService.db.withExclusiveTransactionAsync(async () => { order.push('B'); });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(order).toEqual(['A-start']);
+    releaseA();
+    await Promise.all([a, b]);
+    expect(order).toEqual(['A-start', 'A-end', 'B']);
+  });
+
+  test('a failed transaction does not block the next one', async () => {
+    mockSpies.withExclusiveTransactionAsync.mockImplementation(async (cb) => cb({ execAsync: async () => {} }));
+    await expect(AssetDBService.db.withExclusiveTransactionAsync(async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+    let ran = false;
+    await AssetDBService.db.withExclusiveTransactionAsync(async () => { ran = true; });
+    expect(ran).toBe(true);
+  });
+
   test('reads and writes on the shared connection are serialized in call order', async () => {
     // Regression test for a real crash: NativeDatabase.prepareAsync calls racing on the
     // native JS<->Kotlin bridge's object registry when two callers hit the connection at

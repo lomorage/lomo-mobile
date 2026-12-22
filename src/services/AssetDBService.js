@@ -5,12 +5,28 @@ import MetricsTracker from '../utils/MetricsTracker';
 import { pinyin } from 'pinyin-pro';
 import { isVideoExtension } from '../utils/mediaType';
 
+// Busy timeout for the extra connection expo-sqlite opens for withExclusiveTransactionAsync.
+export const TXN_BUSY_TIMEOUT_MS = 5000;
+
 class AssetDBService {
   constructor() {
     this.dbName = 'lomoAssets.db';
     this.db = null;
     this.writePromise = Promise.resolve(); // Promise chain to serialize all database access
     this._inLock = false; // guards against the reentrant deadlock described in executeWrite below
+    this.txnPromise = Promise.resolve(); // serializes exclusive transactions, see runTransaction
+  }
+
+  // _inLock is global, so a transaction started by unrelated code while another one holds the
+  // lock (e.g. a delete while a sync chunk awaits prepareAsync) ran inline, at the same time, on
+  // a second connection. Its writes then waited on the first one's lock in executeSync, on the
+  // JS thread, while the first one needed that thread to reach COMMIT. Transactions therefore
+  // queue among themselves before taking the lock. No transaction callback starts another
+  // transaction (they only use txn/statement calls), so this queue cannot wait on itself.
+  runTransaction(run) {
+    const next = this.txnPromise.then(() => this.executeWrite(run));
+    this.txnPromise = next.catch(() => {});
+    return next;
   }
 
   // Promise-based mutex lock serializing every native SQLite call expo-sqlite exposes on this
@@ -68,7 +84,18 @@ class AssetDBService {
 
         db.runAsync = (...args) => this.executeWrite(() => originalRunAsync(...args));
         db.execAsync = (...args) => this.executeWrite(() => originalExecAsync(...args));
-        db.withExclusiveTransactionAsync = (...args) => this.executeWrite(() => originalWithExclusiveTransactionAsync(...args));
+        // expo-sqlite runs the task on a NEW connection, which has SQLite's default busy timeout
+        // of 0: any write in progress on the main connection (e.g. an upload marking its row
+        // while this transaction runs) made the transaction's own writes fail at once with
+        // "database is locked". On the first backup that failed every listing write, and sync
+        // told the user it could not reach the server. Give it a wait, but a shorter one than
+        // the main connection's: the transaction's writes use executeSync, which waits on the
+        // JS thread, so a long wait would freeze the UI. In WAL mode only another writer can
+        // block it, and those writes take milliseconds.
+        db.withExclusiveTransactionAsync = (task) => this.runTransaction(() => originalWithExclusiveTransactionAsync(async (txn) => {
+          if (txn) await txn.execAsync(`PRAGMA busy_timeout = ${TXN_BUSY_TIMEOUT_MS};`);
+          return task(txn);
+        }));
         db.withTransactionAsync = (...args) => this.executeWrite(() => originalWithTransactionAsync(...args));
         db.getAllAsync = (...args) => this.executeWrite(() => originalGetAllAsync(...args));
         db.getFirstAsync = (...args) => this.executeWrite(() => originalGetFirstAsync(...args));
