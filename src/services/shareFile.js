@@ -2,8 +2,9 @@
 // photo's own name (IMG_1234.HEIC) when known, since the receiving app shows and saves it under
 // the file name. One folder per account and photo keeps the names apart (see shareCacheDir).
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import AuthService from './AuthService';
-import { cachedShareFileName, downloadFileName, fileUriIn, shareCacheDir, shareTempRoot } from '../utils/fileName';
+import { cachedShareFileName, downloadFileName, fileUriIn, shareCacheDir, shareTempRoot, safeFileName } from '../utils/fileName';
 import { shortKey } from '../utils/shortKey';
 
 // One-off copies (no known account) handed over longer ago than this are removed when a new one
@@ -47,6 +48,49 @@ async function restampTempCopy(tempDir, uri) {
   } finally {
     tempDirsInUse.delete(restamped);
   }
+}
+
+// Photos-library identifiers are not readable file URLs. Expo Sharing rejects a ph://
+// URL even though expo-image can display it; Expo FileSystem's legacy copy supports it.
+// Export the original bytes to a uniquely named sandbox cache file before presenting
+// the share sheet, retaining the original extension and keeping the copy for the recipient.
+async function prepareLocalPhotoShareFile(asset) {
+  const session = AuthService.getSession();
+  await removeOldTempCopies();
+  const dir = shareCacheDir(FileSystem.cacheDirectory, null, 'local');
+  const tempDir = dir.slice(0, -'local/'.length);
+  const name = safeFileName(asset.filename || asset.originalName) || (asset.mediaType === 'video' ? 'video.mov' : 'photo.jpg');
+  const uri = fileUriIn(dir, name);
+  tempDirsInUse.add(tempDir);
+  try {
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+    await FileSystem.copyAsync({ from: asset.uri, to: uri });
+    if (AuthService.getSession() !== session) {
+      await FileSystem.deleteAsync(tempDir, { idempotent: true }).catch(() => {});
+      return null;
+    }
+    const handed = await restampTempCopy(tempDir, uri);
+    return AuthService.getSession() === session ? handed : null;
+  } catch (error) {
+    // A failed or interrupted export must not leave a partial file to share later.
+    await FileSystem.deleteAsync(tempDir, { idempotent: true }).catch(() => {});
+    throw error;
+  } finally {
+    tempDirsInUse.delete(tempDir);
+  }
+}
+
+// The detail screen uses this entry point for all media. Preserve the server's
+// original-file download and existing file/content URIs on other platforms.
+export async function shareAsset(asset) {
+  if (!asset) return;
+  let uri = asset.uri;
+  if (asset.status === 'remote' && asset.hash) {
+    uri = await prepareRemoteShareFile(asset);
+  } else if (/^(ph|assets?-library):\/\//i.test(uri || '')) {
+    uri = await prepareLocalPhotoShareFile(asset);
+  }
+  if (uri) await Sharing.shareAsync(uri);
 }
 
 // Returns the file's URI, or null when the user signed out or into another account while it
