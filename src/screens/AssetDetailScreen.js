@@ -35,7 +35,7 @@ import { useServerEpoch } from '../hooks/useServerEpoch';
 import { withRetryBuster } from '../hooks/useImageRetry';
 import { isNotFoundImageError } from '../utils/imageErrors';
 import { displayFileName } from '../utils/fileName';
-import { prepareRemoteShareFile } from '../services/shareFile';
+import { shareAsset } from '../services/shareFile';
 import * as ImageManipulator from 'expo-image-manipulator';
 
 
@@ -727,14 +727,7 @@ export default function AssetDetailScreen({ route, navigation }) {
                 return;
             }
 
-            let uriToShare = currentAsset.uri;
-
-            if (currentAsset.status === 'remote' && currentAsset.hash) {
-                uriToShare = await prepareRemoteShareFile(currentAsset);
-                if (!uriToShare) return; // signed out or into another account meanwhile
-            }
-
-            await Sharing.shareAsync(uriToShare);
+            await shareAsset(currentAsset);
 
         } catch (error) {
             console.error('Error sharing:', error);

@@ -1,14 +1,18 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { prepareRemoteShareFile } from '../shareFile';
+import * as Sharing from 'expo-sharing';
+import { prepareRemoteShareFile, shareAsset } from '../shareFile';
 
 jest.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   readDirectoryAsync: jest.fn(),
   makeDirectoryAsync: jest.fn().mockResolvedValue(),
   downloadAsync: jest.fn(),
+  copyAsync: jest.fn().mockResolvedValue(),
   moveAsync: jest.fn().mockResolvedValue(),
   deleteAsync: jest.fn().mockResolvedValue(),
 }));
+
+jest.mock('expo-sharing', () => ({ shareAsync: jest.fn().mockResolvedValue() }));
 
 let mockSession = 1;
 let mockAccountId = 'srv|id:7';
@@ -212,5 +216,76 @@ describe('prepareRemoteShareFile', () => {
 
     expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
     expect(uri).toMatch(/\/h1\/IMG_1\.jpg$/);
+  });
+});
+
+
+describe('shareAsset (detail screen entry point)', () => {
+  const local = { id: 'ABC/L0/001', uri: 'ph://ABC/L0/001', filename: 'IMG_7314.JPG', mediaType: 'photo', status: 'local' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSession = 1;
+    mockAccountId = 'srv|id:7';
+    FileSystem.readDirectoryAsync.mockRejectedValue(new Error('no such folder'));
+    FileSystem.makeDirectoryAsync.mockResolvedValue();
+    FileSystem.moveAsync.mockResolvedValue();
+    FileSystem.deleteAsync.mockResolvedValue();
+    FileSystem.copyAsync.mockResolvedValue();
+    FileSystem.downloadAsync.mockResolvedValue(downloaded);
+    Sharing.shareAsync.mockResolvedValue();
+  });
+
+  test.each(['local', 'synced'])('exports %s iOS photos before sharing the readable file', async (status) => {
+    await shareAsset({ ...local, status, hash: 'h1' });
+
+    const [{ from, to }] = FileSystem.copyAsync.mock.calls[0];
+    expect(from).toBe(local.uri);
+    expect(to).toMatch(/^file:\/\/\/cache\/share\/unknown\/[^/]+\/local\/IMG_7314\.JPG$/);
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/share\/unknown\/[^/]+\/local\/IMG_7314\.JPG$/));
+    expect(FileSystem.copyAsync.mock.invocationCallOrder[0]).toBeLessThan(Sharing.shareAsync.mock.invocationCallOrder[0]);
+    expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
+  });
+
+  test('keeps HEIC and video extensions, safely encoding the original file name', async () => {
+    await shareAsset({ ...local, filename: 'IMG #1.HEIC' });
+    await shareAsset({ ...local, mediaType: 'video', filename: 'VID 1.MOV' });
+
+    expect(Sharing.shareAsync.mock.calls[0][0]).toMatch(/IMG%20%231\.HEIC$/);
+    expect(Sharing.shareAsync.mock.calls[1][0]).toMatch(/VID%201\.MOV$/);
+  });
+
+  test('repeated shares use separate copies and do not immediately delete them', async () => {
+    await shareAsset(local);
+    await shareAsset(local);
+    expect(Sharing.shareAsync.mock.calls[0][0]).not.toBe(Sharing.shareAsync.mock.calls[1][0]);
+    expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+  });
+
+  test('a failed export removes its partial copy and does not open the share sheet', async () => {
+    FileSystem.copyAsync.mockRejectedValueOnce(new Error('Photo unavailable'));
+    await expect(shareAsset(local)).rejects.toThrow('Photo unavailable');
+
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith(expect.stringContaining('/share/unknown/'), { idempotent: true });
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  test('does not share when the session changed during export', async () => {
+    FileSystem.copyAsync.mockImplementationOnce(async () => { mockSession = 2; });
+    await shareAsset(local);
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  test.each(['file:///cache/photo.jpg', 'content://media/external/images/media/123'])('preserves existing URI %s', async (uri) => {
+    await shareAsset({ ...local, uri });
+    expect(FileSystem.copyAsync).not.toHaveBeenCalled();
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(uri);
+  });
+
+  test('server-only media still downloads the original and shares its file', async () => {
+    await shareAsset({ ...asset, status: 'remote', uri: 'http://pc/preview/h1' });
+    expect(FileSystem.copyAsync).not.toHaveBeenCalled();
+    expect(FileSystem.downloadAsync).toHaveBeenCalledWith('http://pc:8000/asset/h1?token=tok', expect.any(String));
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/\/h1\/IMG_1\.jpg$/));
   });
 });
